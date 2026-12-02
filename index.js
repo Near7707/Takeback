@@ -4,7 +4,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -70,6 +70,7 @@ const TEXT = {
         delayedHint: '⏳ SillyTavern saves this about a second after undoing. Don\'t switch characters right away.',
         waiting: 'Saving…',
         notSaved: 'the server did not keep the change. Nothing was undone; your history is kept.',
+        notReached: 'could not reach the server. Nothing was undone; your history is kept.',
         presetHint: 'Prompts change in the edit form only. Press Save in the prompt editor to keep it.',
         undonePreset: 'Undone in the edit form. Press Save in the prompt editor to keep it.',
         restored: 'Entry restored.',
@@ -164,6 +165,7 @@ const TEXT = {
         delayedHint: '⏳ 되돌린 뒤 약 1초 뒤에 저장돼요. 바로 다른 캐릭터로 넘어가지 마세요.',
         waiting: '저장 중…',
         notSaved: '서버에 저장되지 않았어요. 되돌리지 않았고 기록은 그대로 남아 있어요.',
+        notReached: '서버에 연결하지 못했어요. 되돌리지 않았고 기록은 그대로 남아 있어요.',
         presetHint: '프롬프트는 편집 창에서만 바뀌어요. 프롬프트 편집 창에서 저장을 눌러야 적용돼요.',
         undonePreset: '편집 창에서 되돌렸어요. 프롬프트 편집 창에서 저장을 눌러 주세요.',
         restored: '항목을 복구했어요.',
@@ -711,19 +713,54 @@ function onWorldInfoUpdated(name, data) {
     }
 }
 
-/** Right before SillyTavern deletes an entry, take the newest in-memory copy (last typing may not be saved yet). */
+/**
+ * Delete button pressed: keep the newest copy aside (not in the edit snapshot, so a cancelled
+ * delete does not hide the last edit), then watch the cache until SillyTavern confirms or the
+ * confirm popup closes.
+ */
 async function onWiDeleteClick(btn) {
     try {
         const name = selectedBookName();
         const uid = btn.closest('.world_entry')?.getAttribute('uid');
-        const snap = name ? wiSnapshots.get(name) : null;
-        if (!snap || uid == null) return;
+        if (!name || uid == null) return;
         const data = await ctx()?.loadWorldInfo?.(name);
         const entry = data?.entries?.[uid];
-        if (entry) snap[uid] = cloneEntry(entry);
+        if (!entry) return;
+        const copy = cloneEntry(entry);
+        const started = Date.now();
+        let sawPopup = false;
+        while (Date.now() - started < 120000) {
+            await sleep(150);
+            const cur = await ctx()?.loadWorldInfo?.(name);
+            if (cur?.entries && !cur.entries[uid]) {
+                confirmEntryDeleted(name, uid, copy);
+                return;
+            }
+            const popupOpen = !!document.querySelector('dialog.popup[open]');
+            if (popupOpen) sawPopup = true;
+            else if (sawPopup || Date.now() - started > 3000) return; // cancelled
+        }
     } catch (err) {
-        console.warn(`[${MODULE}] pre-delete copy failed`, err);
+        console.warn(`[${MODULE}] delete watch failed`, err);
     }
+}
+
+/** A delete is confirmed: clear the entry's history now (its uid may be reused before the save lands). */
+function confirmEntryDeleted(name, uid, copy) {
+    const snap = wiSnapshots.get(name);
+    if (snap && !snap[uid]) return; // already handled by a save event
+    forgetEntry(name, uid);
+    if (snap) delete snap[uid];
+    if (!sourceEnabled('lore')) return;
+    addStep({
+        id: `wiDel|${name}|${uid}|${Date.now()}`,
+        kind: 'wiDel',
+        source: 'lore',
+        ownerKey: name,
+        ownerName: name,
+        uid: Number(uid),
+        entryName: entryLabel(copy, uid),
+    }, copy);
 }
 
 function commitWiPending(id) {
@@ -752,29 +789,44 @@ function bookExists(name) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/**
- * SillyTavern keeps ONE shared delayed lorebook save. An immediate save cancels it,
- * so wait until the lorebook editor has been quiet long enough for it to run.
- */
-async function waitWiQuiet() {
-    const start = Date.now();
-    while (Date.now() - wiLastActivity < WI_QUIET_MS) {
-        if (Date.now() - start > WI_QUIET_MAX_MS) return false;
-        await sleep(200);
-    }
-    return true;
-}
-
 async function fetchBookFromServer(name) {
-    const c = ctx();
     const res = await fetch('/api/worldinfo/get', {
         method: 'POST',
-        headers: c.getRequestHeaders(),
+        headers: ctx().getRequestHeaders(),
         body: JSON.stringify({ name }),
         cache: 'no-cache',
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
+}
+
+function canon(v) {
+    if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+    if (v && typeof v === 'object') return `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`;
+    return JSON.stringify(v ?? null);
+}
+
+/**
+ * Waits until nothing is waiting to be saved for this book: the editor is idle and
+ * SillyTavern's in-memory copy equals the file on the server (any pending save, from the
+ * editor, a slash command or another extension, shows up as a difference).
+ * Returns the server copy to build the undo on, or null.
+ */
+async function settledBook(name) {
+    const start = Date.now();
+    while (Date.now() - start < WI_QUIET_MAX_MS) {
+        if (Date.now() - wiLastActivity >= WI_QUIET_MS) {
+            const [cache, server] = await Promise.all([ctx()?.loadWorldInfo?.(name), fetchBookFromServer(name)]);
+            if (cache?.entries && server?.entries && canon(cache.entries) === canon(server.entries)) return server;
+        }
+        await sleep(250);
+    }
+    return null;
+}
+
+/** Blocks the lorebook editor while Takeback writes, so no edit is sent in between. */
+function lockWiEditor(on) {
+    document.getElementById('WorldInfo')?.classList.toggle('tb-wi-locked', on);
 }
 
 /* ------------------------------------------------------------------ */
@@ -799,6 +851,15 @@ async function readCurrent(rec) {
     return { ok: true, text: rawText(raw), raw, data };
 }
 
+function currentFromData(rec, data) {
+    if (!data?.entries) return { ok: false, msg: t('bookMissing', { name: rec.ownerKey }) };
+    if (rec.kind === 'wiDel') return { ok: true, text: null, raw: null, data };
+    const entry = data.entries[rec.uid];
+    if (!entry) return { ok: false, msg: t('entryMissing') };
+    const raw = wiRaw(entry, rec.fieldKey);
+    return { ok: true, text: rawText(raw), raw, data };
+}
+
 /**
  * @param {any} rec
  * @param {any} step  the exact step object shown in the preview
@@ -807,12 +868,19 @@ async function readCurrent(rec) {
 async function restore(rec, step, expectedKey) {
     if (!step || !rec.steps.includes(step)) return { ok: false, stopped: true };
 
+    let server = null;
     if (rec.kind !== 'field') {
-        if (!(await waitWiQuiet())) return { ok: false, stopped: true };
-        if (!rec.steps.includes(step) || !records.has(rec.id)) return { ok: false, stopped: true };
+        if (!bookExists(rec.ownerKey)) return { ok: false, stopped: true };
+        try {
+            server = await settledBook(rec.ownerKey);
+        } catch (err) {
+            return { ok: false, msg: t('notReached') };
+        }
+        if (!server) return { ok: false, stopped: true };
+        if (records.get(rec.id) !== rec || !rec.steps.includes(step)) return { ok: false, stopped: true };
     }
 
-    const now = await readCurrent(rec);
+    const now = server ? currentFromData(rec, server) : await readCurrent(rec);
     if (!now.ok) return { ok: false, stopped: true };
 
     if (rec.kind === 'field') {
@@ -837,16 +905,9 @@ async function restore(rec, step, expectedKey) {
         commitWiPending(rec.id);
         if (!rec.steps.includes(step)) return { ok: false, stopped: true };
         const data = now.data;
-        const entry = data.entries[rec.uid];
-        const prev = cloneRaw(entry[rec.fieldKey]);
-        const target = cloneRaw(step.value);
-        entry[rec.fieldKey] = target;
-        const saved = await saveBook(rec.ownerKey, data, srv => rawKey(wiRaw(srv?.entries?.[rec.uid], rec.fieldKey)) === rawKey(target));
-        if (!saved.ok) {
-            entry[rec.fieldKey] = prev;
-            reloadEditor(rec.ownerKey);
-            return { ok: false, msg: saved.msg };
-        }
+        data.entries[rec.uid][rec.fieldKey] = cloneRaw(step.value);
+        const saved = await saveBook(rec.ownerKey, data);
+        if (!saved.ok) return { ok: false, msg: saved.msg };
         addStep(rec, cloneRaw(now.raw));
         return { ok: true };
     }
@@ -859,13 +920,8 @@ async function restore(rec, step, expectedKey) {
         if (uid === null) return { ok: false, msg: 'no free uid' };
         entry.uid = uid;
         data.entries[uid] = entry;
-        const want = rawKey(wiRaw(entry, 'content'));
-        const saved = await saveBook(rec.ownerKey, data, srv => !!srv?.entries?.[uid] && rawKey(wiRaw(srv.entries[uid], 'content')) === want);
-        if (!saved.ok) {
-            delete data.entries[uid];
-            reloadEditor(rec.ownerKey);
-            return { ok: false, msg: saved.msg };
-        }
+        const saved = await saveBook(rec.ownerKey, data);
+        if (!saved.ok) return { ok: false, msg: saved.msg };
         records.delete(rec.id);
         onHistoryChanged();
         return { ok: true, restoredEntry: true };
@@ -881,28 +937,45 @@ function reloadEditor(name) {
     }
 }
 
-/** Saves now, then reads the file back from the server to be sure it really landed. */
-async function saveBook(name, data, check) {
+/**
+ * Writes the book straight to the server. This does not touch SillyTavern's shared delayed
+ * save, so pending saves of other books are not cancelled. Only after the server says OK is
+ * SillyTavern's in-memory copy updated; on failure nothing has changed anywhere.
+ */
+async function saveBook(name, data) {
     const c = ctx();
-    wiOwnSaves.set(name, (wiOwnSaves.get(name) || 0) + 1);
+    const cache = ST.worldNames?.worldInfoCache;
+    if (!cache?.set) return { ok: false, msg: 'lorebook cache not available' };
+    lockWiEditor(true);
     try {
-        await c.saveWorldInfo(name, data, true);
-    } catch (err) {
-        return { ok: false, msg: err?.message || String(err) };
+        let res;
+        try {
+            res = await fetch('/api/worldinfo/edit', {
+                method: 'POST',
+                headers: c.getRequestHeaders(),
+                body: JSON.stringify({ name, data }),
+            });
+        } catch (err) {
+            return { ok: false, msg: t('notReached') };
+        }
+        if (!res.ok) return { ok: false, msg: t('notSaved') };
+        cache.set(name, data);
+        snapshotBook(name, data);
+        wiOwnSaves.set(name, (wiOwnSaves.get(name) || 0) + 1);
+        try {
+            const ev = c.eventTypes || c.event_types;
+            if (ev?.WORLDINFO_UPDATED) await c.eventSource?.emit?.(ev.WORLDINFO_UPDATED, name, data);
+        } catch (err) {
+            console.warn(`[${MODULE}] update event failed`, err);
+        } finally {
+            const n = (wiOwnSaves.get(name) || 1) - 1;
+            if (n > 0) wiOwnSaves.set(name, n); else wiOwnSaves.delete(name);
+        }
+        reloadEditor(name);
+        return { ok: true };
     } finally {
-        const n = (wiOwnSaves.get(name) || 1) - 1;
-        if (n > 0) wiOwnSaves.set(name, n); else wiOwnSaves.delete(name);
+        lockWiEditor(false);
     }
-    let srv;
-    try {
-        srv = await fetchBookFromServer(name);
-    } catch (err) {
-        return { ok: false, msg: t('notSaved') };
-    }
-    if (!check(srv)) return { ok: false, msg: t('notSaved') };
-    snapshotBook(name, data);
-    reloadEditor(name);
-    return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1266,6 +1339,7 @@ async function onPanelClick(e) {
     const btn = e.target.closest('[data-act]');
     if (!btn || !ui.panel.contains(btn)) return;
     const act = btn.dataset.act;
+    if (ui.busy) return; // an undo is running; it cannot be cancelled half-way
     if (act === 'close') return closePanel();
     if (act === 'settings') { ui.prevView = ui.view; ui.view = 'settings'; return renderPanel(); }
     if (act === 'back') {
@@ -1286,6 +1360,7 @@ async function onPanelClick(e) {
         const rec = records.get(ui.preview.recId);
         if (!rec) return;
         ui.busy = true;
+        ui.panel.classList.add('tb-busy');
         btn.disabled = true;
         if (rec.kind !== 'field') btn.textContent = t('waiting');
         try {
@@ -1304,6 +1379,7 @@ async function onPanelClick(e) {
             toast('error', t('failed', { msg: err?.message || String(err) }));
         } finally {
             ui.busy = false;
+            ui.panel.classList.remove('tb-busy');
             if (isPanelOpen()) renderPanel();
         }
     }
@@ -1571,7 +1647,7 @@ function mountFloatButton() {
             saveSpotFromCenter(r.left + BTN / 2, r.top + BTN / 2);
             queuePlace();
         } else if (!cancelled) {
-            isPanelOpen() ? closePanel() : openPanel();
+            if (!ui.busy) { isPanelOpen() ? closePanel() : openPanel(); }
         }
     };
     floatBtn.addEventListener('pointerup', e => end(e, false));
@@ -1628,6 +1704,12 @@ function bindFieldEvents() {
         if (target?.closest('#WorldInfo, #world_popup')) wiLastActivity = Date.now();
     };
     for (const type of ['input', 'change', 'click', 'keydown', 'paste']) document.addEventListener(type, markWi, true);
+    // While Takeback writes a lorebook, keep typing out of the editor (pointer clicks are blocked by CSS).
+    const blockLocked = e => {
+        const target = e.target instanceof Element ? e.target : null;
+        if (target?.closest('#WorldInfo.tb-wi-locked')) { e.preventDefault(); e.stopPropagation(); }
+    };
+    for (const type of ['keydown', 'beforeinput', 'paste', 'drop']) document.addEventListener(type, blockLocked, true);
     document.addEventListener('click', e => {
         const btn = e.target instanceof Element ? e.target.closest('#world_popup .delete_entry_button') : null;
         if (btn) onWiDeleteClick(btn);
