@@ -84,6 +84,7 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - Reading many backups of a long chat takes time and data on a phone. Backups are read one at a time, newest first, and you can stop.
 - A chat imported from a backup also carries the data other extensions had stored in that chat (translations, summaries and so on). SillyTavern's own backup restore does the same.
 - Chats that were imported before (for example with SillyTavern's own backup restore) may share the original chat's ID, so their backups can show up together.
+- The backup compare pairs messages by speaker and send time. If you delete a message and then continue the next one from the same speaker, the compare can pair them the wrong way round (one shown as changed, the other as missing). Both texts are still shown and can be copied.
 
 Tested with SillyTavern 1.19.1.
 
@@ -164,5 +165,6 @@ https://github.com/Near7707/Takeback
 - 긴 채팅의 백업을 많이 읽으면 폰에서 시간과 데이터가 들어요. 최신 것부터 하나씩 읽고, 중간에 멈출 수 있어요.
 - 백업에서 가져온 채팅에는 다른 확장이 그 채팅에 저장해 둔 데이터(번역·요약 등)도 같이 들어가요. 실리태번의 백업 복구도 같아요.
 - 예전에 가져온 채팅(실리태번 백업 복구 등)은 원래 채팅방과 번호가 같을 수 있어서, 백업이 같이 보일 수 있어요.
+- 백업 비교는 말한 사람과 보낸 시각으로 메시지 짝을 맞춰요. 같은 캐릭터 답이 연달아 있을 때 앞 메시지를 지우고 뒤 메시지를 이어쓰면, 짝이 바뀌어 보일 수 있어요(하나는 "글이 다름", 하나는 "사라짐"). 두 글은 모두 보이고 복사할 수 있어요.
 
 실리태번 1.19.1에서 시험했어요.

@@ -5,7 +5,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -168,6 +168,7 @@ const TEXT = {
         bk_imported: 'New chat created: {name}. The current chat is unchanged.',
         bk_importFail: 'Could not import the backup: {msg}',
         bk_chatMoved: 'Another chat is open now. Open the backup again from the list.',
+        bk_otherRoom: 'This backup belongs to another chat of this character, so it is not shown here.',
         bk_loadingOne: 'Reading the backup…',
         bk_foundNone: 'No message in this backup has "{q}".',
     },
@@ -320,6 +321,7 @@ const TEXT = {
         bk_imported: '새 채팅을 만들었어요: {name}. 지금 채팅은 그대로예요.',
         bk_importFail: '백업을 가져오지 못했어요: {msg}',
         bk_chatMoved: '다른 채팅방이 열려 있어요. 목록에서 다시 열어 주세요.',
+        bk_otherRoom: '이 캐릭터의 다른 채팅방 백업이라서 여기서는 보여 주지 않아요.',
         bk_loadingOne: '백업 읽는 중…',
         bk_foundNone: '이 백업에는 "{q}"이(가) 들어 있는 메시지가 없어요.',
     },
@@ -1421,10 +1423,16 @@ function bkReset() {
     bk.items = [];
 }
 
+/** True when both the backup and the open chat have a chat ID and they differ. */
+function bkOtherRoom(header, id) {
+    const integ = header?.chat_metadata?.integrity ? String(header.chat_metadata.integrity) : '';
+    return !!(id.integrity && integ && integ !== id.integrity);
+}
+
 /** Compares one backup with the current chat. Integrity decides whether it belongs to this chat. */
 function bkSummarize(item, parsed, id) {
     const integ = parsed.header?.chat_metadata?.integrity ? String(parsed.header.chat_metadata.integrity) : '';
-    if (id.integrity && integ && integ !== id.integrity) {
+    if (bkOtherRoom(parsed.header, id)) {
         item.status = 'other';
         return;
     }
@@ -1543,6 +1551,7 @@ async function bkImport(file, expectKey) {
     let header = {};
     try { header = JSON.parse(lines[hi]); } catch { header = null; }
     if (!header || typeof header !== 'object' || 'mes' in header) throw new Error('not a chat file');
+    if (bkOtherRoom(header, now)) return { other: true };
     header.chat_metadata = { ...(header.chat_metadata && typeof header.chat_metadata === 'object' ? header.chat_metadata : {}), integrity: newUuid() };
     lines[hi] = JSON.stringify(header);
     const c = ctx();
@@ -1911,9 +1920,14 @@ async function openBkCompare(file) {
         if (currentChatIdentity().key !== v.key) { v.error = t('bk_chatMoved'); }
         else {
             const parsed = parseChatJsonl(text);
-            const cur = currentChatMessages();
-            v.data = { msgs: parsed.msgs, diff: diffBackup(parsed.msgs, cur), curLen: cur.length };
-            if (item && item.status !== 'other') bkSummarize(item, parsed, currentChatIdentity());
+            if (bkOtherRoom(parsed.header, currentChatIdentity())) {
+                v.error = t('bk_otherRoom');
+                if (item) item.status = 'other';
+            } else {
+                const cur = currentChatMessages();
+                v.data = { msgs: parsed.msgs, diff: diffBackup(parsed.msgs, cur), curLen: cur.length };
+                if (item && item.status !== 'other') bkSummarize(item, parsed, currentChatIdentity());
+            }
         }
     } catch (err) {
         if (ui.bkv !== v) return;
@@ -2111,8 +2125,8 @@ async function onPanelClick(e) {
         btn.textContent = t('waiting');
         try {
             const res = await bkImport(v.file, v.key);
-            if (res.moved) {
-                toast('warning', t('bk_chatMoved'));
+            if (res.moved || res.other) {
+                toast('warning', t(res.other ? 'bk_otherRoom' : 'bk_chatMoved'));
                 ui.view = 'list';
                 ui.bkv = null;
             } else {
