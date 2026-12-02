@@ -1,10 +1,11 @@
 /*
  * Takeback — undo for character cards, lorebooks and other editor fields in SillyTavern.
  * History lives in memory only (cleared on page reload). Nothing is written to chats.
+ * Chat backups are read-only; importing one always makes a new chat file.
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.1.3';
+const VERSION = '0.2.0';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -113,6 +114,62 @@ const TEXT = {
         set_full: 'All settings are in the Extensions panel.',
         version: 'Version {v}',
         limits: 'Not tracked: chat messages, the chat\'s own Author\'s Note, and keywords typed in the tag-style key box are tracked only after they are saved.',
+        seg_edits: 'Edit history',
+        seg_backups: 'Chat backups',
+        today: 'Today',
+        yesterday: 'Yesterday',
+        bk_chatSub: '{n} backups of this chat · {m} messages now',
+        bk_checking: 'Checking {n} backups of this character…',
+        bk_loading: 'Reading backups… {i}/{n}',
+        bk_stop: 'Stop',
+        bk_resume: 'Read the rest',
+        bk_stopped: 'Stopped. Read {i} of {n}.',
+        bk_reload: 'Compare again',
+        bk_stale: 'The chat changed after these backups were compared.',
+        bk_search: 'Search text (find a deleted message)',
+        bk_footer: '💡 Backups that SillyTavern keeps on the server when it saves. By default only the latest 50 per character are kept. Viewing never changes the current chat.',
+        bk_noChat: 'Open a character chat first.',
+        bk_group: 'Group chats are not supported yet.',
+        bk_none: 'No backups of this chat yet. SillyTavern makes one when the chat is saved.',
+        bk_noMatch: 'No backup has "{q}" in a message that is gone or different now.',
+        bk_searching: 'Searching the backups read so far…',
+        bk_listFail: 'Could not read the backup list from SillyTavern: {msg}',
+        bk_msgs: '{n} messages',
+        bk_msgs1: '1 message',
+        bk_same: 'Same as now',
+        bk_gone: '🗑 {n} gone now',
+        bk_changed: '✎ {n} differ',
+        bk_unknownRoom: 'Chat unknown',
+        bk_unknownHint: 'Some backups have no chat ID, so they may belong to another chat of this character.',
+        bk_readError: 'Could not read',
+        bk_pending: 'Not read yet',
+        bk_title: '{time} backup',
+        bk_titleSub: '{n} messages · {m} now',
+        bk_onlyDiff: 'Differences · {n}',
+        bk_all: 'Whole backup',
+        bk_found: 'Found · {n}',
+        tag_gone: '🗑 Gone now',
+        tag_changed: '✎ Different',
+        tag_same: 'Same',
+        bk_nowLabel: 'Now',
+        bk_bkLabel: 'Backup',
+        bk_copy: 'Copy',
+        bk_copied: 'Copied.',
+        bk_copyFail: 'Could not copy. Select the text and copy it yourself.',
+        bk_newer: 'Messages written after this backup are not compared ({n} now).',
+        bk_noDiff: 'This backup has the same messages as now.',
+        bk_more: 'Show more',
+        bk_viewNote: 'Viewing only. The current chat does not change. To fix the chat, check the backup here and edit the chat yourself.',
+        bk_import: 'Import as new chat',
+        bk_importTitle: 'Import as a new chat?',
+        bk_importL1: '📦 This loads the backup as a new chat. {time} backup · {n} messages',
+        bk_importL2: '💬 The current chat stays as it is. One more chat appears in the chat list.',
+        bk_importL3: '✏️ To change the current chat, check the backup and edit the chat yourself. (Each message has a Copy button.)',
+        bk_imported: 'New chat created: {name}. The current chat is unchanged.',
+        bk_importFail: 'Could not import the backup: {msg}',
+        bk_chatMoved: 'Another chat is open now. Open the backup again from the list.',
+        bk_loadingOne: 'Reading the backup…',
+        bk_foundNone: 'No message in this backup has "{q}".',
     },
     ko: {
         title: 'Takeback',
@@ -209,6 +266,62 @@ const TEXT = {
         set_full: '전체 설정은 확장 설정에서 볼 수 있어요.',
         version: '버전 {v}',
         limits: '기록하지 않는 것: 채팅 메시지, 채팅방별 작가 노트. 태그 모양 키워드 칸은 저장된 뒤에 기록돼요.',
+        seg_edits: '수정 기록',
+        seg_backups: '채팅 백업',
+        today: '오늘',
+        yesterday: '어제',
+        bk_chatSub: '이 채팅방 백업 {n}개 · 지금 메시지 {m}개',
+        bk_checking: '이 캐릭터의 백업 {n}개를 확인하는 중…',
+        bk_loading: '백업 읽는 중… {i}/{n}',
+        bk_stop: '멈추기',
+        bk_resume: '나머지 읽기',
+        bk_stopped: '멈췄어요. {n}개 중 {i}개 읽음.',
+        bk_reload: '다시 비교',
+        bk_stale: '비교한 뒤에 채팅이 바뀌었어요.',
+        bk_search: '글로 찾기 (지운 메시지 찾기)',
+        bk_footer: '💡 실리태번이 저장할 때 서버에 남긴 백업이에요. 기본으로 캐릭터마다 최근 50개만 남아요. 보기만 해서 지금 채팅은 바뀌지 않아요.',
+        bk_noChat: '먼저 캐릭터 채팅방을 열어 주세요.',
+        bk_group: '그룹 채팅은 아직 안 돼요.',
+        bk_none: '이 채팅방 백업이 아직 없어요. 채팅이 저장될 때 실리태번이 만들어요.',
+        bk_noMatch: '지금 없거나 달라진 메시지 중에 "{q}"이(가) 들어 있는 백업이 없어요.',
+        bk_searching: '지금까지 읽은 백업에서 찾는 중…',
+        bk_listFail: '실리태번에서 백업 목록을 읽지 못했어요: {msg}',
+        bk_msgs: '메시지 {n}개',
+        bk_msgs1: '메시지 1개',
+        bk_same: '지금과 같음',
+        bk_gone: '🗑 사라진 메시지 {n}개',
+        bk_changed: '✎ 글이 다른 메시지 {n}개',
+        bk_unknownRoom: '방 구분 안 됨',
+        bk_unknownHint: '채팅방 번호가 없는 백업이 있어서, 이 캐릭터의 다른 채팅방 백업이 섞여 있을 수 있어요.',
+        bk_readError: '읽지 못함',
+        bk_pending: '아직 안 읽음',
+        bk_title: '{time} 백업',
+        bk_titleSub: '메시지 {n}개 · 지금 {m}개',
+        bk_onlyDiff: '다른 것만 · {n}',
+        bk_all: '백업 전체',
+        bk_found: '찾은 것 · {n}',
+        tag_gone: '🗑 지금은 없음',
+        tag_changed: '✎ 글이 다름',
+        tag_same: '같음',
+        bk_nowLabel: '지금',
+        bk_bkLabel: '백업',
+        bk_copy: '복사',
+        bk_copied: '복사했어요.',
+        bk_copyFail: '복사하지 못했어요. 글을 직접 골라서 복사해 주세요.',
+        bk_newer: '지금 채팅에는 이 백업 뒤에 쓴 메시지가 {n}개 더 있어요. 그건 비교하지 않아요.',
+        bk_noDiff: '이 백업은 지금 채팅과 메시지가 같아요.',
+        bk_more: '더 보기',
+        bk_viewNote: '여기서는 보기만 해요. 지금 채팅은 바뀌지 않아요. 내용을 고치고 싶으면 확인한 뒤 채팅에서 직접 고쳐 주세요.',
+        bk_import: '새 채팅으로 가져오기',
+        bk_importTitle: '새 채팅으로 가져올까요?',
+        bk_importL1: '📦 백업본을 새 채팅으로 불러오는 거예요. {time} 백업 · 메시지 {n}개',
+        bk_importL2: '💬 지금 채팅은 그대로예요. 채팅 목록에 새 채팅이 하나 더 생겨요.',
+        bk_importL3: '✏️ 지금 채팅의 내용을 고치고 싶으면, 백업을 확인한 뒤 채팅에서 직접 고쳐 주세요. (메시지마다 복사 버튼이 있어요)',
+        bk_imported: '새 채팅을 만들었어요: {name}. 지금 채팅은 그대로예요.',
+        bk_importFail: '백업을 가져오지 못했어요: {msg}',
+        bk_chatMoved: '다른 채팅방이 열려 있어요. 목록에서 다시 열어 주세요.',
+        bk_loadingOne: '백업 읽는 중…',
+        bk_foundNone: '이 백업에는 "{q}"이(가) 들어 있는 메시지가 없어요.',
     },
 };
 
@@ -1117,6 +1230,364 @@ function buildDiff(curText, tgtText, showAll) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Chat backups (read-only; import makes a new chat file)              */
+/* ------------------------------------------------------------------ */
+
+const BK_LIST_MAX_MS = 60000;
+const BK_FILE_MAX_MS = 30000;
+const BK_STORE_DIFFS = 500;
+const BK_PAGE = 50;
+
+/** Bumped by every chat message event, so stale comparisons can be noticed. */
+let chatVersion = 0;
+
+const bk = {
+    token: 0,
+    chatKey: null,
+    ver: -1,
+    loading: false,
+    stopped: false,
+    listError: null,
+    items: [], // { file, time, count, status: 'pending'|'match'|'unknown'|'error', gone, changed, diffs }
+    query: '',
+};
+
+function currentChatIdentity() {
+    const c = ctx();
+    if (!c) return { none: true };
+    if (c.groupId !== undefined && c.groupId !== null && c.groupId !== '') return { group: true };
+    const ch = currentCharacter();
+    let chatId = '';
+    try { chatId = String(c.getCurrentChatId?.() || ''); } catch { chatId = ''; }
+    if (!ch || !chatId) return { none: true };
+    const integrity = c.chatMetadata?.integrity ? String(c.chatMetadata.integrity) : '';
+    return { avatar: ch.avatar, name: ch.name, chatId, integrity, key: `${ch.avatar}|${chatId}|${integrity}` };
+}
+
+/** Same rules as the sanitize-filename package SillyTavern uses for backup names. */
+function sanitizeLikeServer(s) {
+    let out = String(s)
+        .replace(/[/?<>\\:*|"]/g, '')
+        .replace(/[\x00-\x1f\x80-\x9f]/g, '')
+        .replace(/^\.+$/, '')
+        .replace(/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i, '')
+        .replace(/[. ]+$/, '');
+    const bytes = new TextEncoder().encode(out);
+    if (bytes.length > 255) out = new TextDecoder().decode(bytes.slice(0, 255)).replace(/�+$/, '');
+    return out;
+}
+
+async function sha8(s) {
+    try {
+        if (!window.crypto?.subtle) return null;
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+        return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 8);
+    } catch {
+        return null;
+    }
+}
+
+/** Matcher for this character's backup file names (chat_<key>_<YYYYMMDD-HHMMSS>.jsonl). */
+async function backupNameMatcher(avatar) {
+    const name = String(avatar).replace('.png', '');
+    const base = sanitizeLikeServer(name).replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    let keyRe;
+    if (/[^\x20-\x7E]/.test(name)) {
+        const h = await sha8(name);
+        keyRe = h ? escRe(`${base}_${h}`) : `${escRe(base)}_[0-9a-f]{8}`;
+    } else {
+        keyRe = escRe(base);
+    }
+    const re = new RegExp(`^chat_${keyRe}_(\\d{8}-\\d{6})\\.jsonl$`);
+    return file => {
+        const m = re.exec(String(file));
+        return m ? m[1] : null;
+    };
+}
+
+function escRe(s) {
+    return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function stampToTime(stamp) {
+    const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(stamp || '');
+    if (!m) return 0;
+    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+}
+
+function fmtTime(ts) {
+    if (!ts) return '?';
+    const d = new Date(ts);
+    const ko = lang() === 'ko';
+    const loc = ko ? 'ko-KR' : 'en-US';
+    const hm = d.toLocaleTimeString(loc, ko ? { hour: '2-digit', minute: '2-digit', hour12: false } : { hour: 'numeric', minute: '2-digit' });
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(new Date()) - day(d)) / 86400000);
+    if (diff === 0) return `${t('today')} ${hm}`;
+    if (diff === 1) return `${t('yesterday')} ${hm}`;
+    return `${d.toLocaleDateString(loc, { month: 'short', day: 'numeric' })} ${hm}`;
+}
+
+async function downloadBackup(file) {
+    const res = await fetchWithin('/api/backups/chat/download', {
+        method: 'POST',
+        headers: ctx().getRequestHeaders(),
+        body: JSON.stringify({ name: file }),
+        cache: 'no-cache',
+    }, BK_FILE_MAX_MS);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+}
+
+function parseChatJsonl(text) {
+    let header = null;
+    const msgs = [];
+    for (const line of String(text).split('\n')) {
+        if (!line.trim()) continue;
+        let obj;
+        try { obj = JSON.parse(line); } catch { continue; }
+        if (!obj || typeof obj !== 'object') continue;
+        if (!header && !msgs.length && !('mes' in obj)) { header = obj; continue; }
+        msgs.push(obj);
+    }
+    return { header: header || {}, msgs };
+}
+
+const msgText = m => String(m?.mes ?? '');
+const msgKey = m => `${m?.is_user ? 1 : 0}|${m?.name ?? ''}|${m?.send_date ?? ''}`;
+const sameSpeaker = (a, b) => !!a?.is_user === !!b?.is_user && (a?.name ?? '') === (b?.name ?? '');
+
+/**
+ * Pairs backup messages with current ones by speaker + send time (message numbers shift after deletes).
+ * A message whose send time changed (continue) is paired by position with the next unpaired current message.
+ */
+function diffBackup(bMsgs, cur) {
+    const byKey = new Map();
+    cur.forEach((m, i) => {
+        const k = msgKey(m);
+        if (!byKey.has(k)) byKey.set(k, []);
+        byKey.get(k).push(i);
+    });
+    const bKeys = new Set(bMsgs.map(msgKey));
+    const used = new Set();
+    const entries = [];
+    const status = new Array(bMsgs.length);
+    let last = -1, gone = 0, changed = 0;
+    bMsgs.forEach((b, j) => {
+        let ci = -1;
+        const list = byKey.get(msgKey(b));
+        while (list && list.length && used.has(list[0])) list.shift();
+        if (list && list.length) ci = list.shift();
+        if (ci < 0) {
+            const cand = last + 1;
+            const cm = cur[cand];
+            if (cm && !used.has(cand) && !bKeys.has(msgKey(cm)) && sameSpeaker(cm, b)) ci = cand;
+        }
+        if (ci < 0) {
+            gone++;
+            status[j] = 'gone';
+            entries.push({ type: 'gone', bi: j, ci: -1, name: b.name ?? '', bText: msgText(b), cText: '' });
+            return;
+        }
+        used.add(ci);
+        last = ci;
+        if (msgText(b) !== msgText(cur[ci])) {
+            changed++;
+            status[j] = 'changed';
+            entries.push({ type: 'changed', bi: j, ci, name: b.name ?? '', bText: msgText(b), cText: msgText(cur[ci]) });
+        } else {
+            status[j] = 'same';
+        }
+    });
+    return { entries, status, gone, changed, newer: cur.length - used.size };
+}
+
+function currentChatMessages() {
+    const chat = ctx()?.chat;
+    return Array.isArray(chat) ? chat : [];
+}
+
+function bkStale(token) {
+    return token !== bk.token || currentChatIdentity().key !== bk.chatKey;
+}
+
+function bkReset() {
+    bk.token++;
+    bk.chatKey = null;
+    bk.ver = -1;
+    bk.loading = false;
+    bk.stopped = false;
+    bk.listError = null;
+    bk.items = [];
+}
+
+/** Compares one backup with the current chat. Integrity decides whether it belongs to this chat. */
+function bkSummarize(item, parsed, id) {
+    const integ = parsed.header?.chat_metadata?.integrity ? String(parsed.header.chat_metadata.integrity) : '';
+    if (id.integrity && integ && integ !== id.integrity) {
+        item.status = 'other';
+        return;
+    }
+    const d = diffBackup(parsed.msgs, currentChatMessages());
+    item.status = id.integrity && integ ? 'match' : 'unknown';
+    item.count = parsed.msgs.length;
+    item.gone = d.gone;
+    item.changed = d.changed;
+    item.diffs = d.entries.slice(0, BK_STORE_DIFFS).map(e => ({ bi: e.bi, name: e.name, type: e.type, bText: e.bText }));
+}
+
+async function bkLoad({ resume = false } = {}) {
+    const id = currentChatIdentity();
+    if (!id.key) return;
+    if (!resume) {
+        bkReset();
+        bk.chatKey = id.key;
+    }
+    const token = bk.token;
+    bk.loading = true;
+    bk.stopped = false;
+    bk.ver = chatVersion;
+    bkRefresh();
+    try {
+        if (!resume) {
+            const res = await fetchWithin('/api/backups/chat/get', {
+                method: 'POST',
+                headers: ctx().getRequestHeaders(),
+                cache: 'no-cache',
+            }, BK_LIST_MAX_MS);
+            if (bkStale(token)) return;
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const list = await res.json();
+            if (bkStale(token)) return;
+            const match = await backupNameMatcher(id.avatar);
+            if (bkStale(token)) return;
+            bk.items = (Array.isArray(list) ? list : [])
+                .map(info => ({ info, stamp: match(info?.file_name) }))
+                .filter(x => x.stamp)
+                .map(x => ({
+                    file: x.info.file_name,
+                    time: stampToTime(x.stamp) || Number(x.info.last_mes) || 0,
+                    count: Number(x.info.chat_items) || 0,
+                    status: 'pending',
+                    gone: 0,
+                    changed: 0,
+                    diffs: [],
+                }))
+                .sort((a, b) => b.time - a.time || (a.file < b.file ? 1 : -1));
+            bkRefresh();
+        }
+        for (const item of bk.items) {
+            if (item.status !== 'pending') continue;
+            if (bkStale(token) || bk.stopped) break;
+            try {
+                const text = await downloadBackup(item.file);
+                if (bkStale(token)) return;
+                bkSummarize(item, parseChatJsonl(text), currentChatIdentity());
+            } catch (err) {
+                if (bkStale(token)) return;
+                console.warn(`[${MODULE}] could not read backup ${item.file}`, err);
+                item.status = 'error';
+            }
+            bkRefresh();
+        }
+    } catch (err) {
+        if (bkStale(token)) return;
+        console.warn(`[${MODULE}] backup list failed`, err);
+        bk.listError = String(err?.name === 'AbortError' ? 'timeout' : (err?.message || err));
+    } finally {
+        if (token === bk.token) {
+            bk.loading = false;
+            bkRefresh();
+        }
+    }
+}
+
+function bkVisibleItems() {
+    return bk.items.filter(i => i.status !== 'other');
+}
+
+function snippet(text, q) {
+    const s = String(text).replace(/\s+/g, ' ');
+    const i = s.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) return s.slice(0, 80);
+    const start = Math.max(0, i - 30);
+    return `${start ? '…' : ''}${s.slice(start, i + q.length + 50)}`;
+}
+
+function newUuid() {
+    try {
+        const u = ctx()?.uuidv4?.();
+        if (u) return u;
+    } catch { /* ignore */ }
+    try {
+        if (crypto?.randomUUID) return crypto.randomUUID();
+    } catch { /* ignore */ }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => {
+        const r = Math.random() * 16 | 0;
+        return (ch === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+}
+
+/**
+ * Sends a copy of the backup to SillyTavern's chat import, which always writes a new
+ * "<name> - <date> imported.jsonl" file. The copy gets a fresh chat ID so it is not mistaken for the original.
+ */
+async function bkImport(file, expectKey) {
+    const id = currentChatIdentity();
+    if (id.key !== expectKey) return { moved: true };
+    const text = await downloadBackup(file);
+    const now = currentChatIdentity();
+    if (now.key !== expectKey) return { moved: true };
+    const lines = text.split('\n');
+    const hi = lines.findIndex(l => l.trim());
+    let header = {};
+    try { header = JSON.parse(lines[hi]); } catch { header = null; }
+    if (!header || typeof header !== 'object' || 'mes' in header) throw new Error('not a chat file');
+    header.chat_metadata = { ...(header.chat_metadata && typeof header.chat_metadata === 'object' ? header.chat_metadata : {}), integrity: newUuid() };
+    lines[hi] = JSON.stringify(header);
+    const c = ctx();
+    const fd = new FormData();
+    fd.set('file_type', 'jsonl');
+    fd.set('avatar', new File([lines.join('\n')], 'takeback_backup.jsonl', { type: 'application/octet-stream' }));
+    fd.set('avatar_url', now.avatar);
+    fd.set('user_name', c.name1 || 'User');
+    fd.set('character_name', c.name2 || now.name || 'Character');
+    const res = await fetchWithin('/api/chats/import', {
+        method: 'POST',
+        body: fd,
+        headers: c.getRequestHeaders({ omitContentType: true }),
+        cache: 'no-cache',
+    }, BK_FILE_MAX_MS);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.res || !Array.isArray(data.fileNames) || !data.fileNames.length) throw new Error('import refused');
+    return { ok: true, name: String(data.fileNames[0]).replace(/\.jsonl$/, '') };
+}
+
+async function copyText(s) {
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(s);
+            return true;
+        }
+    } catch { /* fall through */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = s;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;font-size:16px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, s.length);
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+    } catch {
+        return false;
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* Panel UI                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1141,7 +1612,11 @@ const ui = {
     warn: false,
     busy: false,
     renderToken: 0,
+    mode: 'edits', // 'edits' | 'backups'
+    bkv: null, // backup compare: { file, time, key, tab, page, data, error }
 };
+
+const ICON_SEARCH = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>';
 
 function isWide() {
     return window.innerWidth >= 600 && Math.min(screen.width, screen.height) >= 600;
@@ -1155,9 +1630,16 @@ function visibleBox() {
     };
 }
 
+function panelFieldFocused() {
+    const ae = document.activeElement;
+    return !!ui.panel && !!ae && ui.panel.contains(ae) && ae.matches('input, textarea, select');
+}
+
 function placePanel() {
     const p = ui.panel;
     if (!p || p.hidden) return;
+    // Keep size and place while typing in the panel; the iPhone keyboard reports wrong sizes mid-animation.
+    if (panelFieldFocused()) return;
     const wide = isWide();
     const box = visibleBox();
     const width = wide ? Math.min(720, window.innerWidth - 32) : window.innerWidth - 16;
@@ -1185,6 +1667,8 @@ function ensurePanel() {
     ui.body = p.querySelector('.tb-body');
     p.addEventListener('click', onPanelClick);
     p.addEventListener('change', onPanelChange);
+    p.addEventListener('input', onPanelInput);
+    p.addEventListener('focusout', () => setTimeout(() => { if (!panelFieldFocused()) placePanel(); }, 700));
     shieldFromDrawerClose(p);
     return p;
 }
@@ -1212,6 +1696,7 @@ function closePanel() {
     if (!ui.panel) return;
     ui.panel.hidden = true;
     ui.preview = null;
+    ui.bkv = null;
 }
 
 function isPanelOpen() {
@@ -1219,7 +1704,7 @@ function isPanelOpen() {
 }
 
 function onHistoryChanged() {
-    if (isPanelOpen() && ui.view === 'list') renderPanel();
+    if (isPanelOpen() && ui.view === 'list' && ui.mode === 'edits') renderPanel();
 }
 
 function srcTag(src) {
@@ -1280,7 +1765,22 @@ function renderPanel() {
         return;
     }
 
+    if (ui.view === 'bkCompare') {
+        renderBkCompare(token);
+        return;
+    }
+    if (ui.view === 'bkImport') {
+        renderBkImport();
+        return;
+    }
+
     head.innerHTML = headHtml(t('title'), '');
+    const seg = `<div class="tb-seg" role="tablist">${[['edits', 'seg_edits'], ['backups', 'seg_backups']]
+        .map(([k, label]) => `<button type="button" role="tab" aria-selected="${ui.mode === k}" class="tb-seg-btn${ui.mode === k ? ' tb-on' : ''}" data-act="mode" data-k="${k}">${esc(t(label))}</button>`).join('')}</div>`;
+    if (ui.mode === 'backups') {
+        renderBkList(seg, foot);
+        return;
+    }
     const chips = [['all', 'all'], ['card', 'tab_card'], ['lore', 'tab_lore'], ['other', 'tab_other']]
         .map(([k, label]) => `<button type="button" class="tb-chip${ui.filter === k ? ' tb-on' : ''}" data-act="filter" data-k="${k}">${esc(t(label))}</button>`).join('');
     const list = filteredRecords();
@@ -1294,8 +1794,214 @@ function renderPanel() {
             <span class="tb-item-time">${esc(timeAgo(r.time))}</span>
             <span class="tb-chev">${ICON_NEXT}</span></button>`).join('');
     }
-    ui.body.innerHTML = `<div class="tb-chips">${chips}</div><div class="tb-list">${items}</div>`;
+    ui.body.innerHTML = `${seg}<div class="tb-chips">${chips}</div><div class="tb-list">${items}</div>`;
     foot.innerHTML = `<div class="tb-note">${esc(t('footer'))}</div>`;
+}
+
+/* ---------- backup list ---------- */
+
+function renderBkList(seg, foot) {
+    const id = currentChatIdentity();
+    let top = '';
+    if (id.group) top = `<div class="tb-empty">${esc(t('bk_group'))}</div>`;
+    else if (!id.key) top = `<div class="tb-empty">${esc(t('bk_noChat'))}</div>`;
+    if (top) {
+        ui.body.innerHTML = `${seg}${top}`;
+        foot.innerHTML = `<div class="tb-note">${esc(t('bk_footer'))}</div>`;
+        return;
+    }
+    const focused = panelFieldFocused();
+    ui.body.innerHTML = `${seg}
+        <div class="tb-bk-chat"><div class="tb-bk-chat-name">💬 ${esc(id.name)} · ${esc(id.chatId)}</div><div class="tb-bk-chat-sub"></div></div>
+        <label class="tb-search">${ICON_SEARCH}<input type="text" class="tb-search-input" data-k="bkQuery" placeholder="${esc(t('bk_search'))}" aria-label="${esc(t('bk_search'))}" autocomplete="off" enterkeyhint="search" value="${esc(bk.query)}"></label>
+        <div class="tb-bk-status"></div>
+        <div class="tb-list tb-bk-list"></div>`;
+    foot.innerHTML = `<div class="tb-note">${esc(t('bk_footer'))}</div>`;
+    if (focused) ui.body.querySelector('.tb-search-input')?.focus({ preventScroll: true });
+    if (bk.chatKey !== id.key) {
+        bkLoad();
+        return;
+    }
+    bkRefresh();
+}
+
+/** Updates only the parts of the backup list that change while loading, so the search field keeps focus. */
+function bkRefresh() {
+    if (!isPanelOpen() || ui.view !== 'list' || ui.mode !== 'backups' || !ui.body) return;
+    const listEl = ui.body.querySelector('.tb-bk-list');
+    const statusEl = ui.body.querySelector('.tb-bk-status');
+    const subEl = ui.body.querySelector('.tb-bk-chat-sub');
+    if (!listEl || !statusEl) return;
+    const items = bkVisibleItems();
+    const done = bk.items.filter(i => i.status !== 'pending').length;
+    const total = bk.items.length;
+    const q = bk.query.trim();
+
+    if (subEl) {
+        subEl.textContent = bk.loading && done < total
+            ? t('bk_checking', { n: total })
+            : t('bk_chatSub', { n: items.filter(i => i.status !== 'error').length, m: currentChatMessages().length });
+    }
+
+    let status = '';
+    if (bk.listError) {
+        status = `<div class="tb-warn">${ICON_WARN}<div class="tb-warn-body">${esc(t('bk_listFail', { msg: bk.listError }))}</div></div>`;
+    } else if (bk.loading && total) {
+        status = `<div class="tb-bk-progress"><span>${esc(t('bk_loading', { i: done, n: total }))}</span><button type="button" class="tb-btn tb-small" data-act="bkStop">${esc(t('bk_stop'))}</button></div>`;
+    } else if (bk.loading) {
+        status = `<div class="tb-bk-progress"><span>${esc(t('bk_loadingOne'))}</span></div>`;
+    } else if (bk.stopped && done < total) {
+        status = `<div class="tb-bk-progress"><span>${esc(t('bk_stopped', { i: done, n: total }))}</span><button type="button" class="tb-btn tb-small" data-act="bkResume">${esc(t('bk_resume'))}</button></div>`;
+    } else if (bk.ver !== chatVersion && done) {
+        status = `<div class="tb-bk-progress"><span>${esc(t('bk_stale'))}</span><button type="button" class="tb-btn tb-small" data-act="bkReload">${esc(t('bk_reload'))}</button></div>`;
+    }
+    if (items.some(i => i.status === 'unknown')) status += `<div class="tb-note">⚠️ ${esc(t('bk_unknownHint'))}</div>`;
+    statusEl.innerHTML = status;
+
+    let shown = items;
+    const ql = q.toLowerCase();
+    const hits = new Map();
+    if (q) {
+        shown = [];
+        for (const it of items) {
+            const hit = (it.diffs || []).find(d => d.bText.toLowerCase().includes(ql));
+            if (hit) { shown.push(it); hits.set(it, hit); }
+        }
+    }
+
+    if (!shown.length) {
+        let msg = '';
+        if (q) msg = bk.loading ? t('bk_searching') : t('bk_noMatch', { q });
+        else if (!bk.loading && !bk.listError) msg = t('bk_none');
+        listEl.innerHTML = msg ? `<div class="tb-empty">${esc(msg)}</div>` : '';
+        return;
+    }
+    listEl.innerHTML = shown.map(it => {
+        let sub, cls = '';
+        if (it.status === 'pending') { sub = t('bk_pending'); cls = ' tb-dim'; }
+        else if (it.status === 'error') { sub = t('bk_readError'); cls = ' tb-dim'; }
+        else if (!it.gone && !it.changed) { sub = t('bk_same'); cls = ' tb-dim'; }
+        else {
+            sub = [it.gone ? t('bk_gone', { n: it.gone }) : '', it.changed ? t('bk_changed', { n: it.changed }) : ''].filter(Boolean).join(' · ');
+            cls = it.gone ? ' tb-bk-gone' : ' tb-bk-changed';
+        }
+        const hit = hits.get(it);
+        const unknown = it.status === 'unknown' ? `<span class="tb-tag tb-tag-unknown">${esc(t('bk_unknownRoom'))}</span>` : '';
+        return `<button type="button" class="tb-item" data-act="bkOpen" data-file="${esc(it.file)}">
+            <span class="tb-item-main">
+                <span class="tb-item-title"><span class="tb-bk-time">${esc(fmtTime(it.time))}</span> <span class="tb-bk-count">${esc(t(it.count === 1 ? 'bk_msgs1' : 'bk_msgs', { n: it.count }))}</span> ${unknown}</span>
+                <span class="tb-item-sub${cls}">${esc(sub)}</span>
+                ${hit ? `<span class="tb-item-sub tb-bk-hit">🔎 #${hit.bi} ${esc(hit.name)}: ${esc(snippet(hit.bText, q))}</span>` : ''}
+            </span>
+            <span class="tb-chev">${ICON_NEXT}</span></button>`;
+    }).join('');
+}
+
+/* ---------- backup compare ---------- */
+
+async function openBkCompare(file) {
+    const item = bk.items.find(i => i.file === file);
+    ui.bkv = { file, time: item?.time || 0, key: bk.chatKey, tab: bk.query.trim() ? 'found' : 'diff', page: 1, data: null, error: null };
+    ui.view = 'bkCompare';
+    renderPanel();
+    const v = ui.bkv;
+    try {
+        const text = await downloadBackup(file);
+        if (ui.bkv !== v) return;
+        if (currentChatIdentity().key !== v.key) { v.error = t('bk_chatMoved'); }
+        else {
+            const parsed = parseChatJsonl(text);
+            const cur = currentChatMessages();
+            v.data = { msgs: parsed.msgs, diff: diffBackup(parsed.msgs, cur), curLen: cur.length };
+            if (item && item.status !== 'other') bkSummarize(item, parsed, currentChatIdentity());
+        }
+    } catch (err) {
+        if (ui.bkv !== v) return;
+        v.error = t('bk_importFail', { msg: err?.name === 'AbortError' ? 'timeout' : (err?.message || String(err)) });
+    }
+    if (ui.bkv === v && isPanelOpen() && ui.view === 'bkCompare') renderPanel();
+}
+
+function msgCard(type, bi, name, bText, cText) {
+    const tag = type === 'gone' ? `<span class="tb-tag tb-tag-gone">${esc(t('tag_gone'))}</span>`
+        : type === 'changed' ? `<span class="tb-tag tb-tag-changed">${esc(t('tag_changed'))}</span>`
+        : `<span class="tb-tag tb-tag-same">${esc(t('tag_same'))}</span>`;
+    let body;
+    if (type === 'changed') {
+        const w = wordDiff(cText, bText);
+        body = `<div class="tb-box tb-msg-box"><div class="tb-msg-label">${esc(t('bk_nowLabel'))}</div><div class="tb-msg-text">${w.cur}</div>`
+            + `<div class="tb-msg-label tb-msg-label2">${esc(t('bk_bkLabel'))}</div><div class="tb-msg-text">${w.tgt}</div></div>`;
+    } else if (type === 'gone') {
+        body = `<div class="tb-box tb-msg-box"><div class="tb-msg-text"><ins class="tb-ins">${esc(bText) || '&nbsp;'}</ins></div></div>`;
+    } else {
+        body = `<div class="tb-box tb-msg-box"><div class="tb-msg-text">${esc(bText) || `<span class="tb-muted">${esc(t('emptyText'))}</span>`}</div></div>`;
+    }
+    return `<div class="tb-msg">
+        <div class="tb-msg-head">${tag}<span class="tb-msg-name">#${bi} ${esc(name)}</span><span class="tb-grow"></span>
+        <button type="button" class="tb-btn tb-small" data-act="bkCopy" data-bi="${bi}">${esc(t('bk_copy'))}</button></div>
+        ${body}</div>`;
+}
+
+function renderBkCompare(token) {
+    const p = ui.panel;
+    const head = p.querySelector('.tb-head');
+    const foot = p.querySelector('.tb-foot');
+    const v = ui.bkv;
+    if (!v) { ui.view = 'list'; renderPanel(); return; }
+    const d = v.data;
+    head.innerHTML = headHtml(t('bk_title', { time: fmtTime(v.time) }), d ? t('bk_titleSub', { n: d.msgs.length, m: d.curLen }) : '', { back: true, gear: false });
+    foot.innerHTML = `<div class="tb-note">${esc(t('bk_viewNote'))}</div>
+        <div class="tb-actions"><span class="tb-grow"></span>
+        <button type="button" class="tb-btn" data-act="back">${esc(t('close'))}</button>
+        <button type="button" class="tb-btn tb-primary" data-act="bkImportAsk"${d ? '' : ' disabled'}>${esc(t('bk_import'))}</button></div>`;
+    if (v.error) { ui.body.innerHTML = `<div class="tb-warn">${ICON_WARN}<div class="tb-warn-body">${esc(v.error)}</div></div>`; return; }
+    if (!d) { ui.body.innerHTML = `<div class="tb-empty">${esc(t('bk_loadingOne'))}</div>`; return; }
+
+    const q = bk.query.trim();
+    const ql = q.toLowerCase();
+    const found = q ? d.msgs.map((m, i) => i).filter(i => msgText(d.msgs[i]).toLowerCase().includes(ql)) : [];
+    if (v.tab === 'found' && !q) v.tab = 'diff';
+    const chip = (k, label) => `<button type="button" class="tb-chip${v.tab === k ? ' tb-on' : ''}" data-act="bkTab" data-k="${k}">${esc(label)}</button>`;
+    const chips = `<div class="tb-chips">${chip('diff', t('bk_onlyDiff', { n: d.diff.entries.length }))}${chip('all', t('bk_all'))}${q ? chip('found', t('bk_found', { n: found.length })) : ''}</div>`;
+
+    let indices;
+    if (v.tab === 'all') indices = d.msgs.map((m, i) => i);
+    else if (v.tab === 'found') indices = found;
+    else indices = d.diff.entries.map(e => e.bi);
+    const byBi = new Map(d.diff.entries.map(e => [e.bi, e]));
+    const shown = indices.slice(0, v.page * BK_PAGE);
+    let html = shown.map(bi => {
+        const e = byBi.get(bi);
+        const m = d.msgs[bi];
+        return msgCard(e ? e.type : 'same', bi, m?.name ?? '', msgText(m), e?.cText ?? '');
+    }).join('');
+    if (!indices.length) html = `<div class="tb-empty">${esc(v.tab === 'diff' ? t('bk_noDiff') : t('bk_foundNone', { q }))}</div>`;
+    if (indices.length > shown.length) html += `<button type="button" class="tb-btn tb-small tb-more" data-act="bkMore">${esc(t('bk_more'))} (${shown.length}/${indices.length})</button>`;
+    const newer = d.diff.newer > 0 && v.tab !== 'found' ? `<div class="tb-note">${esc(t('bk_newer', { n: d.diff.newer }))}</div>` : '';
+    ui.body.innerHTML = `${chips}<div class="tb-msgs">${html}</div>${newer}`;
+}
+
+function renderBkImport() {
+    const p = ui.panel;
+    const head = p.querySelector('.tb-head');
+    const foot = p.querySelector('.tb-foot');
+    const v = ui.bkv;
+    if (!v?.data) { ui.view = 'list'; renderPanel(); return; }
+    head.innerHTML = headHtml(t('bk_importTitle'), '', { back: true, gear: false });
+    ui.body.innerHTML = `<div class="tb-confirm">
+        <div>${esc(t('bk_importL1', { time: fmtTime(v.time), n: v.data.msgs.length }))}</div>
+        <div>${esc(t('bk_importL2'))}</div>
+        <div>${esc(t('bk_importL3'))}</div></div>`;
+    foot.innerHTML = `<div class="tb-actions"><span class="tb-grow"></span>
+        <button type="button" class="tb-btn" data-act="bkImportCancel">${esc(t('cancel'))}</button>
+        <button type="button" class="tb-btn tb-primary" data-act="bkImportGo">${esc(t('bk_import'))}</button></div>`;
+}
+
+function onPanelInput(e) {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement) || el.dataset.k !== 'bkQuery') return;
+    bk.query = el.value;
+    bkRefresh();
 }
 
 async function renderPreview(token) {
@@ -1372,12 +2078,57 @@ async function onPanelClick(e) {
     const act = btn.dataset.act;
     // An undo cannot be cancelled half-way, but the panel can still be closed (it finishes in the background).
     if (act === 'close') return closePanel();
+    if (act === 'bkCopy') {
+        // Copy before any await so iPhone still counts it as part of the tap.
+        const m = ui.bkv?.data?.msgs?.[Number(btn.dataset.bi)];
+        if (m) copyText(msgText(m)).then(ok => toast(ok ? 'success' : 'warning', t(ok ? 'bk_copied' : 'bk_copyFail')));
+        return;
+    }
     if (ui.busy) return;
     if (act === 'settings') { ui.prevView = ui.view; ui.view = 'settings'; return renderPanel(); }
     if (act === 'back') {
-        ui.view = ui.view === 'settings' ? (ui.prevView === 'settings' ? 'list' : ui.prevView) : 'list';
+        if (ui.view === 'settings') ui.view = ui.prevView === 'settings' ? 'list' : ui.prevView;
+        else if (ui.view === 'bkImport') ui.view = 'bkCompare';
+        else { ui.view = 'list'; ui.bkv = null; }
         ui.warn = false;
         return renderPanel();
+    }
+    if (act === 'mode') { ui.mode = btn.dataset.k === 'backups' ? 'backups' : 'edits'; return renderPanel(); }
+    if (act === 'bkOpen') return openBkCompare(btn.dataset.file);
+    if (act === 'bkStop') { bk.stopped = true; return bkRefresh(); }
+    if (act === 'bkResume') return currentChatIdentity().key === bk.chatKey ? bkLoad({ resume: true }) : bkLoad();
+    if (act === 'bkReload') return bkLoad();
+    if (act === 'bkTab') { if (ui.bkv) { ui.bkv.tab = btn.dataset.k; ui.bkv.page = 1; } return renderPanel(); }
+    if (act === 'bkMore') { if (ui.bkv) ui.bkv.page++; return renderPanel(); }
+    if (act === 'bkImportAsk') { if (ui.bkv?.data) ui.view = 'bkImport'; return renderPanel(); }
+    if (act === 'bkImportCancel') { ui.view = 'bkCompare'; return renderPanel(); }
+    if (act === 'bkImportGo') {
+        const v = ui.bkv;
+        if (!v?.data) return;
+        ui.busy = true;
+        ui.panel.classList.add('tb-busy');
+        btn.disabled = true;
+        btn.textContent = t('waiting');
+        try {
+            const res = await bkImport(v.file, v.key);
+            if (res.moved) {
+                toast('warning', t('bk_chatMoved'));
+                ui.view = 'list';
+                ui.bkv = null;
+            } else {
+                toast('success', t('bk_imported', { name: res.name }));
+                ui.view = 'bkCompare';
+            }
+        } catch (err) {
+            console.error(`[${MODULE}] backup import failed`, err);
+            toast('error', t('bk_importFail', { msg: err?.name === 'AbortError' ? 'timeout' : (err?.message || String(err)) }));
+            ui.view = 'bkCompare';
+        } finally {
+            ui.busy = false;
+            ui.panel.classList.remove('tb-busy');
+            if (isPanelOpen()) renderPanel();
+        }
+        return;
     }
     if (act === 'filter') { ui.filter = btn.dataset.k; return renderPanel(); }
     if (act === 'open') {
@@ -1763,7 +2514,22 @@ function bindStEvents() {
     if (ev.WORLDINFO_UPDATED) es.on(ev.WORLDINFO_UPDATED, (name, data) => {
         try { onWorldInfoUpdated(name, data); } catch (err) { console.warn(`[${MODULE}] lorebook diff failed`, err); }
     });
-    if (ev.CHAT_CHANGED) es.on(ev.CHAT_CHANGED, () => { commitAllPending(); queuePlace(); });
+    if (ev.CHAT_CHANGED) es.on(ev.CHAT_CHANGED, () => {
+        commitAllPending();
+        queuePlace();
+        chatVersion++;
+        // Backups belong to one chat; drop them (and stop any reading) when another chat opens.
+        bkReset();
+        if (isPanelOpen() && (ui.view === 'bkCompare' || ui.view === 'bkImport')) { ui.view = 'list'; ui.bkv = null; }
+        if (isPanelOpen() && ui.view === 'list' && ui.mode === 'backups') renderPanel();
+    });
+    const bump = () => {
+        chatVersion++;
+        bkRefresh();
+    };
+    for (const name of ['MESSAGE_SENT', 'MESSAGE_RECEIVED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_DELETED', 'MESSAGE_SWIPED']) {
+        if (ev[name]) es.on(ev[name], bump);
+    }
     // Snapshot a lorebook as soon as it is opened in the editor, before any edit.
     const sel = document.getElementById('world_editor_select');
     if (sel && window.jQuery) {

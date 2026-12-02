@@ -1,6 +1,6 @@
 # Takeback
 
-Undo for character cards, lorebooks and other editor fields in SillyTavern.
+Undo for character cards, lorebooks and other editor fields in SillyTavern, plus a viewer for SillyTavern's chat backups.
 
 SillyTavern saves character cards and lorebooks as you type, so a mistaken edit is permanent the moment you make it. Takeback quietly remembers what each field looked like before you changed it, shows the old and new text side by side, and puts the old version back when you ask.
 
@@ -14,6 +14,20 @@ SillyTavern saves character cards and lorebooks as you type, so a mistaken edit 
 - **Undo is reversible** — the text you are replacing is added to the list, so you can go back to it.
 - **Deleted lorebook entries** can be restored.
 - **Safety check** — right before undoing, Takeback checks that the same character / lorebook entry is still open and that the text has not changed since the preview. If anything differs it stops and tells you.
+- **Chat backups** — the **Chat backups** tab lists the backups SillyTavern already keeps for the open chat, newest first, with what differs from the chat now (messages that are gone, messages whose text is different).
+  - Open a backup to compare it with the chat. Each message has a **Copy** button.
+  - **Search text** finds the backups that still have a deleted or changed message.
+  - **Import as new chat** loads the backup as a separate new chat. The current chat is never changed. To fix the current chat, check the backup and edit the chat yourself.
+
+## Chat backups
+
+SillyTavern writes a backup of a chat to the server when it saves the chat. Takeback only reads these backups.
+
+- Only backups of the open chat are shown. Backups are matched by the chat's ID; backups without an ID (older chats) are marked **Chat unknown** and may belong to another chat of the same character.
+- Messages are matched by speaker and send time, so deleted messages in the middle do not shift the comparison. Only the selected swipe of each message is compared.
+- **Import as new chat** sends a copy of the backup to SillyTavern's chat import, which creates a new chat file (`… imported`). The copy gets a new chat ID so it is not mistaken for the original chat.
+- By default SillyTavern keeps the latest 50 backups per character, shared by all chats of that character, and makes at most one backup every few seconds. Older states may already be gone. The number can be changed in SillyTavern's `config.yaml` (`backups.common.numberOfBackups`).
+- Group chats are not supported yet.
 
 ### What is tracked
 
@@ -27,7 +41,7 @@ SillyTavern saves character cards and lorebooks as you type, so a mistaken edit 
 
 ### Not tracked
 
-- Chat messages and the per-chat Author's Note. Takeback never calls chat saving itself.
+- Chat messages and the per-chat Author's Note. Takeback never calls chat saving itself. (Use the **Chat backups** tab to look at earlier versions of a chat.)
 - Regex scripts and Quick Replies (their editors are modal popups).
 - Alternate greetings.
 
@@ -67,6 +81,9 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - A lorebook undo waits until SillyTavern's copy matches the file on the server, but it cannot see a save request that is still travelling over the network. If an older save from SillyTavern arrives after the undo, it can overwrite it. SillyTavern's own saves have the same limit.
 - While an undo is saving, the lorebook editor is locked, but the enlarged text editor (opened with the expand button) is a separate window and is not locked. Avoid typing in it until the undo finishes.
 - If the connection drops while saving, Takeback checks the server again. If it still cannot tell whether the save went through, it asks you to reload the page before editing that lorebook.
+- Reading many backups of a long chat takes time and data on a phone. Backups are read one at a time, newest first, and you can stop.
+- A chat imported from a backup also carries the data other extensions had stored in that chat (translations, summaries and so on). SillyTavern's own backup restore does the same.
+- Chats that were imported before (for example with SillyTavern's own backup restore) may share the original chat's ID, so their backups can show up together.
 
 Tested with SillyTavern 1.19.1.
 
@@ -74,7 +91,7 @@ Tested with SillyTavern 1.19.1.
 
 ## 한국어
 
-실리태번에서 캐릭터 카드·로어북 등을 고친 것을 되돌리는 확장이에요.
+실리태번에서 캐릭터 카드·로어북 등을 고친 것을 되돌리고, 실리태번의 채팅 백업을 찾아보는 확장이에요.
 
 실리태번은 카드와 로어북을 입력하는 즉시 저장해서, 잘못 고치면 바로 그대로 남아요. Takeback은 고치기 전 내용을 조용히 기억해 두었다가, 옛 글과 지금 글을 나란히 보여 주고 원하면 되돌려 줘요.
 
@@ -86,6 +103,20 @@ Tested with SillyTavern 1.19.1.
 - **되돌린 것도 다시 되돌리기** — 되돌리기 전 내용도 목록에 남아요.
 - **지운 로어북 항목 복구**
 - **안전 확인** — 되돌리기 직전에 같은 캐릭터·같은 로어북 항목인지, 미리보기 뒤에 내용이 또 바뀌지 않았는지 확인하고, 다르면 멈추고 알려 줘요.
+- **채팅 백업** — **채팅 백업** 탭에서 실리태번이 이미 남겨 둔 지금 채팅방의 백업을 최신순으로 보여 주고, 지금 채팅과 다른 점(사라진 메시지, 글이 다른 메시지)을 알려 줘요.
+  - 백업을 누르면 지금 채팅과 비교해요. 메시지마다 **복사** 버튼이 있어요.
+  - **글로 찾기**로 지운 메시지·고친 메시지가 남아 있는 백업을 찾아요.
+  - **새 채팅으로 가져오기**는 백업본을 새 채팅으로 따로 불러와요. 지금 채팅은 절대 바뀌지 않아요. 지금 채팅을 고치고 싶으면 백업을 확인한 뒤 채팅에서 직접 고쳐 주세요.
+
+### 채팅 백업
+
+실리태번은 채팅을 저장할 때 서버에 백업을 남겨요. Takeback은 이 백업을 읽기만 해요.
+
+- 지금 열린 채팅방의 백업만 보여 줘요. 채팅방 번호로 구분하고, 번호가 없는 옛 백업은 **방 구분 안 됨**으로 표시해요(같은 캐릭터의 다른 채팅방 백업일 수 있어요).
+- 메시지는 말한 사람과 보낸 시각으로 짝을 맞춰서, 중간 메시지를 지워도 비교가 밀리지 않아요. 스와이프는 지금 고른 답만 비교해요.
+- **새 채팅으로 가져오기**는 백업 사본을 실리태번의 채팅 가져오기로 보내서 새 채팅 파일(`… imported`)을 만들어요. 원래 채팅방과 헷갈리지 않게 사본에는 새 채팅방 번호를 넣어요.
+- 실리태번은 기본으로 캐릭터마다 최근 백업 50개만 남기고(그 캐릭터의 모든 채팅방이 같이 씀), 몇 초에 한 번까지만 백업을 만들어요. 오래된 상태는 이미 지워졌을 수 있어요. 개수는 실리태번 `config.yaml`의 `backups.common.numberOfBackups`에서 바꿀 수 있어요.
+- 그룹 채팅은 아직 지원하지 않아요.
 
 ### 기록하는 곳
 
@@ -99,7 +130,7 @@ Tested with SillyTavern 1.19.1.
 
 ### 기록하지 않는 것
 
-- 채팅 메시지, 채팅방별 작가 노트 (Takeback은 채팅 저장을 직접 부르지 않아요)
+- 채팅 메시지, 채팅방별 작가 노트 (Takeback은 채팅 저장을 직접 부르지 않아요. 채팅의 예전 모습은 **채팅 백업** 탭에서 볼 수 있어요)
 - 정규식, 퀵 리플라이 (편집 창이 다른 화면을 막는 팝업이라서)
 - 추가 첫 인사(Alternate greetings)
 
@@ -130,5 +161,8 @@ https://github.com/Near7707/Takeback
 - 로어북을 되돌릴 때 실리태번이 들고 있는 내용과 서버 파일이 같아질 때까지 기다리지만, 아직 네트워크를 지나가는 중인 저장 요청은 알 수 없어요. 실리태번의 예전 저장 요청이 되돌린 뒤에 늦게 도착하면 되돌린 내용을 덮을 수 있어요. 실리태번 자체 저장도 같은 한계가 있어요.
 - 되돌리기를 저장하는 동안 로어북 편집 화면은 잠기지만, 확대 버튼으로 연 큰 편집 창은 따로 떠 있는 창이라 잠기지 않아요. 저장이 끝날 때까지 그 창에는 입력하지 마세요.
 - 저장 중에 연결이 끊기면 서버를 한 번 더 확인해요. 그래도 저장됐는지 알 수 없으면, 그 로어북을 고치기 전에 페이지를 새로고침하라고 안내해요.
+- 긴 채팅의 백업을 많이 읽으면 폰에서 시간과 데이터가 들어요. 최신 것부터 하나씩 읽고, 중간에 멈출 수 있어요.
+- 백업에서 가져온 채팅에는 다른 확장이 그 채팅에 저장해 둔 데이터(번역·요약 등)도 같이 들어가요. 실리태번의 백업 복구도 같아요.
+- 예전에 가져온 채팅(실리태번 백업 복구 등)은 원래 채팅방과 번호가 같을 수 있어서, 백업이 같이 보일 수 있어요.
 
 실리태번 1.19.1에서 시험했어요.
