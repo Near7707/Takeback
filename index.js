@@ -5,7 +5,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.3.4';
+const VERSION = '0.3.5';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -1954,6 +1954,7 @@ const ui = {
     renderToken: 0,
     mode: 'edits', // 'edits' | 'backups'
     bkv: null, // backup compare: { file, time, key, tab, page, data, error }
+    growOnlyUntil: 0, // after leaving a panel field: placePanel may grow the panel but not shrink it
 };
 
 const ICON_SEARCH = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>';
@@ -1985,6 +1986,9 @@ function placePanel() {
     const width = wide ? Math.min(720, window.innerWidth - 32) : window.innerWidth - 16;
     let height = wide ? Math.min(620, box.height - 80) : Math.min(640, box.height - 32);
     if (height < 240) height = Math.max(160, box.height - 16);
+    // Right after leaving a field the iPhone keyboard is still closing and reports a short screen.
+    // Until the hold ends, only grow the panel; never shrink it to that passing size.
+    if (Date.now() < ui.growOnlyUntil && height < p.getBoundingClientRect().height - 1) return;
     const left = Math.round((window.innerWidth - width) / 2);
     const top = Math.round(box.top + Math.max(8, (box.height - height) / 2));
     p.style.setProperty('left', `${left}px`, 'important');
@@ -2010,6 +2014,7 @@ function ensurePanel() {
     p.addEventListener('input', onPanelInput);
     // The iPhone keyboard can still report a short screen when it has just closed; measure again a little later.
     p.addEventListener('focusout', () => {
+        ui.growOnlyUntil = Date.now() + 1400;
         for (const ms of [350, 800, 1500]) setTimeout(() => { if (!panelFieldFocused()) placePanel(); }, ms);
     });
     shieldFromDrawerClose(p);
