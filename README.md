@@ -49,7 +49,7 @@ SillyTavern writes a backup of a chat to the server when it saves the chat. Take
 
 ## How it saves
 
-- History is kept **in memory only**. Reloading the page clears it. On iPhone, Safari may reload a tab in the background, which also clears it.
+- History is kept **in memory only**. It is never written to a file, the server or SillyTavern's settings. Reloading the page clears it. On iPhone, Safari may reload a tab in the background, which also clears it.
 - Undoing a character card, persona or Author's Note field puts the old text back into the field and lets SillyTavern save it the same way it does when you type.
 - Undoing a lorebook change waits until nothing is waiting to be saved for that lorebook, writes it straight to the server (SillyTavern's own pending saves are left alone), and refreshes the editor. The lorebook editor is locked for that moment. If the server refuses, nothing is changed and the history stays.
 - Takeback stores only its own settings (language, steps, button position, what to track).
@@ -80,9 +80,11 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - When an entry is deleted, its earlier edit history is cleared (the entry number can be reused by a new entry). The deleted entry itself can still be restored.
 - Prompt history is kept per preset; switch back to the same preset to undo it.
 - Each extension saves its settings in its own way. Takeback puts the old text back and tells the extension the field changed; a few extensions may not pick that up, so check the setting after undoing.
-- Fields that look like API keys or passwords (by name, or because the text contains something key-like) are skipped, so they cannot be undone. Keep your own copy of keys. Detection is not perfect (for example a short password in a plain text field with no hint), so if you type sensitive text into extension settings, turn off **Extension** under "Track" in Takeback's settings. A field whose example text looks like a key may be skipped too.
-- If an extension field now shows different text than Takeback last saw (for example the extension switched chat, character or set), Takeback will not undo it, and its older history for that field is dropped once you edit it there. Fields that change with the open chat or character (Summarize's current summary, Image Generation's character prompts, Character Expressions' folder override) and Quick Reply sets are not tracked.
-- Extension fields without an id are remembered by the field itself. If the extension redraws its settings, Takeback picks up the new field only when it is in the same place, has the same label and still shows the same text.
+- Fields that look like API keys or passwords (by name, or because the text contains something key-like) are skipped, so they cannot be undone. Keep your own copy of keys. Detection is not perfect (for example a short password in a plain text field with no hint), so such text may rarely show in the compare screen until the page reloads. Take care when sharing your screen or taking screenshots, or turn off **Extension** under "Track" in Takeback's settings. A field whose example text looks like a key may be skipped too.
+- If an extension field now shows different text than Takeback last saw (for example the extension switched chat, character or set), Takeback will not undo it, and its older history for that field is dropped once you edit it there. Fields that change with the open chat or character (Summarize's current summary, Image Generation's character prompts, Character Expressions' folder override, the per-character voice instructions of OpenAI TTS) and Quick Reply sets are not tracked.
+- If an extension fills a field by itself without you typing in it, Takeback records that as an edit. If an extension uses one field for several chats or characters and switches it this way, an undo can go to the wrong chat or character. The compare screen always shows what will be written, so check it before undoing.
+- Some extensions tidy a field after you leave it (for example removing spaces at the end). Takeback then sees different text and drops that field's history the next time you edit it.
+- Extension fields without an id are remembered by the field itself. If the extension redraws its settings, Takeback picks up the new field only when it is in the same place, has the same label and still shows the same text. Fields that share a label with another field in the same extension are not picked up.
 - If another extension saves the same lorebook at the exact moment Takeback writes it, one of the two saves can win. SillyTavern itself has the same limit.
 - A lorebook undo waits until SillyTavern's copy matches the file on the server, but it cannot see a save request that is still travelling over the network. If an older save from SillyTavern arrives after the undo, it can overwrite it. SillyTavern's own saves have the same limit.
 - While an undo is saving, the lorebook editor is locked, but the enlarged text editor (opened with the expand button) is a separate window and is not locked. Avoid typing in it until the undo finishes.
@@ -145,7 +147,7 @@ Tested with SillyTavern 1.19.1.
 
 ### 저장 방식
 
-- 기록은 **메모리에만** 있어요. 새로고침하면 사라져요. 아이폰은 사파리가 탭을 저절로 새로고침할 때도 있어요.
+- 기록은 **메모리에만** 있어요. 파일·서버·실리태번 설정에는 저장하지 않아요. 새로고침하면 사라져요. 아이폰은 사파리가 탭을 저절로 새로고침할 때도 있어요.
 - 카드·페르소나·작가 노트는 옛 글을 칸에 다시 넣고, 저장은 실리태번이 입력할 때와 똑같이 해요.
 - 로어북은 그 로어북에 저장 대기 중인 것이 없어질 때까지 기다린 뒤 서버에 직접 저장하고(실리태번이 예약해 둔 다른 저장은 건드리지 않아요) 편집 화면을 새로 그려요. 저장하는 순간에는 로어북 편집 화면을 잠깐 잠가요. 서버가 거절하면 아무것도 바뀌지 않고 기록도 그대로 남아요.
 - Takeback이 따로 저장하는 건 자기 설정(언어, 단계 수, 버튼 위치, 기록할 곳)뿐이에요.
@@ -167,9 +169,11 @@ https://github.com/Near7707/Takeback
 - 로어북 항목을 지우면 그 항목의 이전 수정 기록은 지워져요(새 항목이 같은 번호를 다시 쓸 수 있어서). 지운 항목 자체는 복구할 수 있어요.
 - 프롬프트 기록은 프리셋마다 따로예요. 되돌리려면 같은 프리셋으로 돌아가야 해요.
 - 확장마다 설정을 저장하는 방식이 달라요. Takeback은 옛 글을 칸에 넣고 "바뀌었다"고 알려 주는데, 일부 확장은 이걸 받지 못할 수 있어요. 되돌린 뒤 설정에 잘 들어갔는지 확인해 주세요.
-- API 키·비밀번호처럼 보이는 칸(칸 이름이나 글 내용으로 판단)은 건너뛰어서 되돌릴 수 없어요. 키는 따로 보관해 주세요. 완벽하게 가려내지는 못해요(힌트 없는 칸의 짧은 비밀번호 등). 확장 설정에 민감한 글을 넣는다면 Takeback 설정의 "기록할 곳"에서 **확장**을 꺼 주세요. 예시 글이 키처럼 생긴 칸도 빠질 수 있어요.
-- 확장 칸의 글이 Takeback이 마지막으로 본 글과 다르면(확장이 채팅방·캐릭터·세트를 바꿨을 때 등) 되돌리지 않고, 그 칸을 다시 고치면 옛 기록은 버려요. 채팅방·캐릭터마다 바뀌는 칸(채팅 요약의 현재 요약, 이미지 생성의 캐릭터 프롬프트, 감정 표현의 폴더 덮어쓰기)과 빠른 답장 세트는 기록하지 않아요.
-- 이름표(id)가 없는 확장 칸은 그 칸 자체로 기억해요. 확장이 설정 화면을 새로 그리면, 같은 자리·같은 칸 이름에 글도 같을 때만 이어서 되돌려요.
+- API 키·비밀번호처럼 보이는 칸(칸 이름이나 글 내용으로 판단)은 건너뛰어서 되돌릴 수 없어요. 키는 따로 보관해 주세요. 완벽하게 가려내지는 못해서(힌트 없는 칸의 짧은 비밀번호 등) 새로고침 전까지 비교 화면에 드물게 보일 수 있어요. 화면을 공유하거나 캡처할 때는 주의해 주세요. 원하면 Takeback 설정의 "기록할 곳"에서 **확장**을 끌 수 있어요. 예시 글이 키처럼 생긴 칸도 빠질 수 있어요.
+- 확장 칸의 글이 Takeback이 마지막으로 본 글과 다르면(확장이 채팅방·캐릭터·세트를 바꿨을 때 등) 되돌리지 않고, 그 칸을 다시 고치면 옛 기록은 버려요. 채팅방·캐릭터마다 바뀌는 칸(채팅 요약의 현재 요약, 이미지 생성의 캐릭터 프롬프트, 감정 표현의 폴더 덮어쓰기, OpenAI TTS의 캐릭터별 목소리 지시)과 빠른 답장 세트는 기록하지 않아요.
+- 확장이 사용자가 입력하지 않았는데 칸을 스스로 채우면, Takeback은 그것도 수정으로 기록해요. 한 칸을 여러 채팅방·캐릭터에 같이 쓰는 확장이 이렇게 칸을 바꾸면, 되돌리기가 다른 채팅방·캐릭터에 들어갈 수 있어요. 비교 화면에 들어갈 글이 그대로 보이니 되돌리기 전에 확인해 주세요.
+- 칸을 떠난 뒤 글을 다듬는 확장(끝 공백 지우기 등)은 Takeback이 다른 글로 보게 돼서, 그 칸을 다시 고치면 옛 기록을 버려요.
+- 이름표(id)가 없는 확장 칸은 그 칸 자체로 기억해요. 확장이 설정 화면을 새로 그리면, 같은 자리·같은 칸 이름에 글도 같을 때만 이어서 되돌려요. 같은 확장 안에 이름이 같은 칸이 또 있으면 이어받지 않아요.
 - 다른 확장이 Takeback과 정확히 같은 순간에 같은 로어북을 저장하면 둘 중 하나만 남을 수 있어요. 실리태번 자체도 같은 한계가 있어요.
 - 로어북을 되돌릴 때 실리태번이 들고 있는 내용과 서버 파일이 같아질 때까지 기다리지만, 아직 네트워크를 지나가는 중인 저장 요청은 알 수 없어요. 실리태번의 예전 저장 요청이 되돌린 뒤에 늦게 도착하면 되돌린 내용을 덮을 수 있어요. 실리태번 자체 저장도 같은 한계가 있어요.
 - 되돌리기를 저장하는 동안 로어북 편집 화면은 잠기지만, 확대 버튼으로 연 큰 편집 창은 따로 떠 있는 창이라 잠기지 않아요. 저장이 끝날 때까지 그 창에는 입력하지 마세요.

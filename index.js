@@ -5,7 +5,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.3.2';
+const VERSION = '0.3.3';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -79,7 +79,7 @@ const TEXT = {
         extHint: 'Each extension saves in its own way. After undoing, check that the setting took effect.',
         extSecret: '🔒 This field looks like it holds an API key or password, so Takeback does not keep or show it. Keys cannot be undone here; keep your own copy.',
         extMoved: 'This field now shows different text (the extension may have switched chat, character or set). Takeback will not undo it here to avoid writing into the wrong place.',
-        extKeyNote: '🔒 Fields that look like API keys or passwords are skipped, so they cannot be undone. Keep your own copy of keys. Detection is not perfect: if you type sensitive text in extension settings, turn off "Extension" here.',
+        extKeyNote: '🔒 History is never saved to a file or the server, and it is cleared when the page reloads. Fields that look like API keys or passwords are skipped, but detection is not perfect, so such text may rarely show in the compare screen. Take care when sharing your screen or taking screenshots.',
         undonePreset: 'Undone in the edit form. Press Save in the prompt editor to keep it.',
         undoneExt: 'Undone. Each extension saves in its own way, so check that the setting took effect.',
         restored: 'Entry restored.',
@@ -240,7 +240,7 @@ const TEXT = {
         extHint: '확장마다 저장 방식이 달라요. 되돌린 뒤 설정에 잘 들어갔는지 한번 확인해 주세요.',
         extSecret: '🔒 API 키나 비밀번호가 들어 있는 칸 같아서 기록하지도, 보여 주지도 않아요. 키는 여기서 되돌릴 수 없으니 따로 보관해 주세요.',
         extMoved: '이 칸 내용이 다른 곳에서 바뀌었어요(확장이 채팅방·캐릭터·세트를 바꿨을 수 있어요). 엉뚱한 곳에 쓰지 않도록 여기서는 되돌리지 않아요.',
-        extKeyNote: '🔒 API 키·비밀번호처럼 보이는 칸은 건너뛰어서 되돌릴 수 없어요. 키는 따로 보관해 주세요. 완벽하게 가려내지는 못해요. 확장 설정에 민감한 글을 넣는다면 여기서 "확장"을 꺼 주세요.',
+        extKeyNote: '🔒 기록은 파일이나 서버에 저장하지 않고, 새로고침하면 사라져요. API 키·비밀번호로 보이는 칸은 건너뛰지만 완벽하지는 않아서, 드물게 비교 화면에 보일 수 있어요. 화면을 공유하거나 캡처할 때는 주의해 주세요.',
         undonePreset: '편집 창에서 되돌렸어요. 프롬프트 편집 창에서 저장을 눌러 주세요.',
         undoneExt: '되돌렸어요. 확장마다 저장 방식이 달라서, 설정에 잘 들어갔는지 확인해 주세요.',
         restored: '항목을 복구했어요.',
@@ -545,7 +545,7 @@ const SECRET_IN_TEXT_RE = new RegExp([
 // A whole value that is one long random-looking string.
 const SECRET_WHOLE_RE = /^\s*[A-Za-z0-9_\-.=+/]{32,}\s*$/;
 // Built-in fields whose text changes with the open chat, character or set: never tracked.
-const EXT_SKIP_SELECTOR = '#memory_contents, #sd_character_prompt, #sd_character_negative_prompt, #expression_override, #qr--settings *, [id^="qr--"]';
+const EXT_SKIP_SELECTOR = '#memory_contents, #openai-character-instructions textarea, #sd_character_prompt, #sd_character_negative_prompt, #expression_override, #qr--settings *, [id^="qr--"]';
 
 function looksSecret(v) {
     const s = typeof v === 'string' ? v : '';
@@ -691,6 +691,7 @@ function extIdentity(el) {
  */
 function adoptRedrawnField(el, root, ownerKey, idx) {
     const label = extFieldLabelFull(el, root);
+    if (labelShared(el, root, label)) return;
     for (const rec of records.values()) {
         if (rec.source !== 'ext' || rec.ownerKey !== ownerKey || rec.fieldIdx !== idx || rec.fieldLabelFull !== label) continue;
         if (rec.fieldKey.startsWith('#')) continue;
@@ -700,6 +701,11 @@ function adoptRedrawnField(el, root, ownerKey, idx) {
         fieldNodes.set(rec.fieldKey, new WeakRef(el));
         return;
     }
+}
+
+/** Another id-less field in the block has the same label: rows could swap places, so never take over. */
+function labelShared(el, root, label) {
+    return extFields(root).some(f => f !== el && !f.id && extFieldLabelFull(f, root) === label);
 }
 
 /** Drops everything Takeback holds for a field once it looks secret. */
@@ -718,18 +724,21 @@ function forgetExtField(id) {
     pendings.delete(id);
     baselines.delete(id);
     const had = records.delete(id);
-    if (ui.preview?.recId === id || (ui.view === 'preview' && ui.recId === id)) {
-        // Never leave an older version of a secret field on screen.
-        ui.preview = null;
-        ui.renderToken++;
-        if (isPanelOpen() && ui.view === 'preview' && ui.body) {
-            ui.body.innerHTML = `<div class="tb-warn">${ICON_WARN}<div><div class="tb-warn-body">${esc(t('extSecret'))}</div></div></div>`;
-            const foot = ui.panel?.querySelector('.tb-foot');
-            if (foot) foot.innerHTML = `<div class="tb-actions"><span class="tb-grow"></span><button type="button" class="tb-btn" data-act="back">${esc(t('back'))}</button></div>`;
-        }
-        return;
-    }
+    if (closePreviewOf(id, 'extSecret')) return;
     if (had) onHistoryChanged();
+}
+
+/** A record shown in the open compare screen is gone: replace the screen with a note (no stale undo button). */
+function closePreviewOf(id, msgKey) {
+    if (!(ui.preview?.recId === id || (ui.view === 'preview' && ui.recId === id))) return false;
+    ui.preview = null;
+    ui.renderToken++;
+    if (isPanelOpen() && ui.view === 'preview' && ui.body) {
+        ui.body.innerHTML = `<div class="tb-warn">${ICON_WARN}<div><div class="tb-warn-body">${esc(t(msgKey))}</div></div></div>`;
+        const foot = ui.panel?.querySelector('.tb-foot');
+        if (foot) foot.innerHTML = `<div class="tb-actions"><span class="tb-grow"></span><button type="button" class="tb-btn" data-act="back">${esc(t('back'))}</button></div>`;
+    }
+    return true;
 }
 
 function markSecretField(el) {
@@ -897,7 +906,8 @@ function extLocate(rec) {
                 if (!el && rec.ownerKey.startsWith('#') && rec.fieldIdx >= 0) {
                     const r = extRoots().find(x => extRootKey(x) === rec.ownerKey);
                     const cand = r ? extFields(r)[rec.fieldIdx] : null;
-                    if (cand && !cand.id && !fieldTokens.has(cand) && extFieldLabelFull(cand, r) === rec.fieldLabelFull) {
+                    if (cand && !cand.id && !fieldTokens.has(cand) && extFieldLabelFull(cand, r) === rec.fieldLabelFull
+                        && !labelShared(cand, r, rec.fieldLabelFull)) {
                         fieldTokens.set(cand, rec.fieldKey);
                         fieldNodes.set(rec.fieldKey, new WeakRef(cand));
                         el = cand;
@@ -943,8 +953,7 @@ function dropIfDrifted(id, seen) {
     if (!rec || rec.source !== 'ext' || pendings.has(id)) return;
     if (typeof rec.lastValue === 'string' && rec.lastValue !== seen) {
         records.delete(id);
-        if (ui.preview?.recId === id) { ui.preview = null; ui.renderToken++; }
-        onHistoryChanged();
+        if (!closePreviewOf(id, 'extMoved')) onHistoryChanged();
     }
 }
 
@@ -2031,7 +2040,10 @@ function ensurePanel() {
     p.addEventListener('click', onPanelClick);
     p.addEventListener('change', onPanelChange);
     p.addEventListener('input', onPanelInput);
-    p.addEventListener('focusout', () => setTimeout(() => { if (!panelFieldFocused()) placePanel(); }, 700));
+    // The iPhone keyboard can still report a short screen when it has just closed; measure again a little later.
+    p.addEventListener('focusout', () => {
+        for (const ms of [350, 800, 1500]) setTimeout(() => { if (!panelFieldFocused()) placePanel(); }, ms);
+    });
     shieldFromDrawerClose(p);
     return p;
 }

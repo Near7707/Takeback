@@ -410,7 +410,7 @@
     padding: 0 8px;
     border-radius: 6px;
     border: 1px solid var(--SmartThemeBorderColor, #555);
-    background: rgba(0, 0, 0, .12);
+    background: transparent;
     flex: 0 0 auto;
 }
 .tb-search svg { width: 14px; height: 14px; flex: 0 0 auto; opacity: .6; }
