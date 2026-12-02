@@ -5,7 +5,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -38,7 +38,7 @@ const TEXT = {
         src_ext: 'Extension',
         steps: 'History: {n}',
         deletedEntry: '🗑 Entry deleted',
-        footer: '💡 Tap an item to compare before undoing. History is cleared when the page reloads.',
+        footer: '💡 Tap an item to compare before undoing. History is cleared when the page reloads. 🔒 API key and password fields are not recorded.',
         empty: 'Nothing yet. Edits to cards, lorebooks and other fields will show up here.',
         emptyFilter: 'Nothing in this group yet.',
         justNow: 'just now',
@@ -77,6 +77,9 @@ const TEXT = {
         unknownSave: 'the connection dropped, so it is not clear whether the lorebook was saved. Reload the page before editing this lorebook; your history is kept.',
         presetHint: 'Prompts change in the edit form only. Press Save in the prompt editor to keep it.',
         extHint: 'Each extension saves in its own way. After undoing, check that the setting took effect.',
+        extSecret: '🔒 This field looks like it holds an API key or password, so Takeback does not keep or show it. Keys cannot be undone here; keep your own copy.',
+        extMoved: 'This field now shows different text (the extension may have switched chat, character or set). Takeback will not undo it here to avoid writing into the wrong place.',
+        extKeyNote: '🔒 Fields that look like API keys or passwords are never recorded, so they cannot be undone. Keep your own copy of keys.',
         undonePreset: 'Undone in the edit form. Press Save in the prompt editor to keep it.',
         undoneExt: 'Undone. Each extension saves in its own way, so check that the setting took effect.',
         restored: 'Entry restored.',
@@ -196,7 +199,7 @@ const TEXT = {
         src_ext: '확장',
         steps: '기록 {n}단계',
         deletedEntry: '🗑 항목 삭제됨',
-        footer: '💡 항목을 누르면 비교 화면이 떠요. 새로고침하면 기록이 사라져요.',
+        footer: '💡 항목을 누르면 비교 화면이 떠요. 새로고침하면 기록이 사라져요. 🔒 API 키·비밀번호 칸은 기록하지 않아요.',
         empty: '아직 기록이 없어요. 캐릭터 카드나 로어북 등을 고치면 여기에 모여요.',
         emptyFilter: '이 묶음에는 아직 기록이 없어요.',
         justNow: '방금',
@@ -235,6 +238,9 @@ const TEXT = {
         unknownSave: '연결이 끊겨서 로어북이 저장됐는지 알 수 없어요. 이 로어북을 고치기 전에 페이지를 새로고침해 주세요. 기록은 그대로 남아 있어요.',
         presetHint: '프롬프트는 편집 창에서만 바뀌어요. 프롬프트 편집 창에서 저장을 눌러야 적용돼요.',
         extHint: '확장마다 저장 방식이 달라요. 되돌린 뒤 설정에 잘 들어갔는지 한번 확인해 주세요.',
+        extSecret: '🔒 API 키나 비밀번호가 들어 있는 칸 같아서 기록하지도, 보여 주지도 않아요. 키는 여기서 되돌릴 수 없으니 따로 보관해 주세요.',
+        extMoved: '이 칸 내용이 다른 곳에서 바뀌었어요(확장이 채팅방·캐릭터·세트를 바꿨을 수 있어요). 엉뚱한 곳에 쓰지 않도록 여기서는 되돌리지 않아요.',
+        extKeyNote: '🔒 API 키·비밀번호처럼 보이는 칸은 기록하지 않아서 되돌릴 수 없어요. 키는 따로 보관해 주세요.',
         undonePreset: '편집 창에서 되돌렸어요. 프롬프트 편집 창에서 저장을 눌러 주세요.',
         undoneExt: '되돌렸어요. 확장마다 저장 방식이 달라서, 설정에 잘 들어갔는지 확인해 주세요.',
         restored: '항목을 복구했어요.',
@@ -525,11 +531,31 @@ const EXT_ROOT_SELECTOR = EXT_HOSTS.map(h => `${h} > *`).join(',');
 const TEXT_FIELD_KINDS = ['textarea', 'input[type="text"]', 'input:not([type])'];
 const EXT_FIELD_SELECTOR = EXT_HOSTS.flatMap(h => TEXT_FIELD_KINDS.map(k => `${h} ${k}`)).join(',');
 // Never record anything that looks like a key or password (the compare view would show it).
-const SECRET_HINT_RE = /api.?key|apikey|secret|token|passw|bearer|authoriz|authentic|credential|cookie|(^|[^a-z])key([^a-z]|$)|api\s*키|비밀|토큰/i;
-const SECRET_VALUE_RE = /^\s*(sk-|sk_|pk-|nai-|pst-|aiza|ghp_|gho_|xox[abp]-|hf_|ey[a-z0-9_-]{10,}\.)|^[A-Za-z0-9_\-.=+]{32,}$/i;
+// Checked against the full field name/label text (never the shortened one).
+const SECRET_HINT_RE = /api.?key|apikey|secret|(^|[^a-z])(access|auth|bearer|refresh|session|api)?[ _-]?token(?![a-z])|passw|passphrase|bearer|authoriz|authentic|credential|cookie|(^|[^a-z])key([^a-z]|$)|api\s*키|비밀\s*번호|비번|인증/i;
+// Key-like text anywhere in a value: known key prefixes, JWTs, URLs with user:password@, "api_key": "...".
+const SECRET_IN_TEXT_RE = new RegExp([
+    '(^|[^A-Za-z0-9])(sk-|sk_|pk-|rk-|nai-|pst-|AIza|ghp_|gho_|ghu_|ghs_|github_pat_|xox[abpr]-|hf_|gsk_|r8_)[A-Za-z0-9_\\-]{8,}',
+    'eyJ[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}',
+    '[a-z][a-z0-9+.\\-]*://[^\\s/@:]+:[^\\s/@]+@',
+    '(api[_\\- ]?key|secret|token|passw(or)?d|bearer|authorization)["\'\\s]*[:=]\\s*["\']?[^\\s"\']{6,}',
+].join('|'), 'i');
+// A whole value that is one long random-looking string.
+const SECRET_WHOLE_RE = /^\s*[A-Za-z0-9_\-.=+/]{32,}\s*$/;
+// Built-in fields whose text changes with the open chat, character or set: never tracked.
+const EXT_SKIP_SELECTOR = '#memory_contents, #sd_character_prompt, #sd_character_negative_prompt, #expression_override, #qr--settings *, [id^="qr--"]';
+
+function looksSecret(v) {
+    const s = typeof v === 'string' ? v : '';
+    return !!s && (SECRET_IN_TEXT_RE.test(s) || SECRET_WHOLE_RE.test(s));
+}
+
+function oneLine(s) {
+    return String(s || '').replace(/\s+/g, ' ').trim();
+}
 
 function cleanLabel(s) {
-    const v = String(s || '').replace(/\s+/g, ' ').trim();
+    const v = oneLine(s);
     return v.length > 40 ? `${v.slice(0, 39)}…` : v;
 }
 
@@ -542,9 +568,12 @@ function extRoot(el) {
     return root && root.id !== 'takeback_settings' ? root : null;
 }
 
+/** Display name only. Two extensions can share a title, so it is never used to find a field. */
 function extName(root) {
     const head = root.querySelector('.inline-drawer-header');
-    const name = cleanLabel((head?.querySelector('b') || head)?.textContent);
+    const title = (head?.querySelector('b') || head)?.cloneNode(true);
+    title?.querySelectorAll('.fa-solid, .fa-regular, .fa-question-circle, .note-link-span, a').forEach(n => n.remove());
+    const name = cleanLabel(title?.textContent);
     return name || root.id || cleanLabel(root.className) || '?';
 }
 
@@ -552,14 +581,36 @@ function extFields(root) {
     return [...root.querySelectorAll(TEXT_FIELD_KINDS.join(','))];
 }
 
-/** Text near a field without the field's own contents. */
+/** Stable key for one extension block: its id, or a per-node token (a re-rendered block gets a new one). */
+const rootTokens = new WeakMap();
+let rootSeq = 0;
+function extRootKey(root) {
+    if (root.id) return `#${root.id}`;
+    if (!rootTokens.has(root)) rootTokens.set(root, `~${++rootSeq}`);
+    return rootTokens.get(root);
+}
+
+/** Fields without an id are remembered by the node itself; a removed or replaced node is never written. */
+const fieldTokens = new WeakMap();
+const fieldNodes = new Map();
+let fieldSeq = 0;
+function fieldToken(el) {
+    if (!fieldTokens.has(el)) {
+        const tok = `@${++fieldSeq}`;
+        fieldTokens.set(el, tok);
+        fieldNodes.set(tok, new WeakRef(el));
+    }
+    return fieldTokens.get(el);
+}
+
+/** Text near a field without the field's own contents (full text, not shortened). */
 function textWithoutFields(node) {
     const copy = node.cloneNode(true);
     copy.querySelectorAll('textarea, input, select, option, button').forEach(n => n.remove());
-    return cleanLabel(copy.textContent);
+    return oneLine(copy.textContent);
 }
 
-function extFieldLabel(el, root) {
+function extFieldLabelFull(el, root) {
     if (el.id) {
         const lab = root.querySelector(`label[for="${CSS.escape(el.id)}"]`);
         const v = lab && textWithoutFields(lab);
@@ -579,20 +630,100 @@ function extFieldLabel(el, root) {
         }
         if (start === root) break;
     }
-    return cleanLabel(el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('name') || el.id) || t('field_ext');
+    return oneLine(el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('name') || el.id);
+}
+
+function extFieldLabel(el, root) {
+    return cleanLabel(extFieldLabelFull(el, root)) || t('field_ext');
+}
+
+/** Inputs that were a password field at any time (show/hide toggles turn them into text). */
+const everPassword = new WeakSet();
+/** Fields found to hold a key; excluded for the rest of the session. */
+const secretFields = new WeakSet();
+
+/** True when the field is in an extension block but must never be recorded or shown. */
+function extFieldSecret(el, root) {
+    if (secretFields.has(el) || everPassword.has(el)) return true;
+    const label = extFieldLabelFull(el, root);
+    const hints = [el.id, el.name, el.className, el.getAttribute('placeholder'), el.getAttribute('title'),
+        el.getAttribute('aria-label'), el.getAttribute('autocomplete'), label].join(' ');
+    if (SECRET_HINT_RE.test(hints)) return true;
+    if (looksSecret(label) || looksSecret(el.value || '')) return true;
+    return false;
 }
 
 function extFieldAllowed(el) {
     if (!(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement)) return false;
     if (el instanceof HTMLInputElement && el.type !== 'text') return false;
     if (el.disabled || el.readOnly) return false;
+    if (el.matches(EXT_SKIP_SELECTOR)) return false;
     const root = extRoot(el);
     if (!root) return false;
-    const hints = [el.id, el.name, el.className, el.getAttribute('placeholder'), el.getAttribute('title'),
-        el.getAttribute('aria-label'), el.getAttribute('autocomplete'), extFieldLabel(el, root)].join(' ');
-    if (SECRET_HINT_RE.test(hints)) return false;
-    if (SECRET_VALUE_RE.test(el.value || '')) return false;
-    return true;
+    return !extFieldSecret(el, root);
+}
+
+function extIdentity(el) {
+    const root = extRoot(el);
+    if (!root) return null;
+    const ownerKey = extRootKey(root);
+    const fieldKey = el.id ? `#${el.id}` : fieldToken(el);
+    return { id: `ext|${ownerKey}|${fieldKey}`, ownerKey, fieldKey, root };
+}
+
+/** Drops everything Takeback holds for a field once it looks secret. */
+function markSecretFieldIfSecret(el, ident) {
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+        if (extFieldSecret(el, ident.root)) {
+            secretFields.add(el);
+            forgetExtField(ident.id);
+        }
+    }
+}
+
+function forgetExtField(id) {
+    const p = pendings.get(id);
+    if (p) clearTimeout(p.timer);
+    pendings.delete(id);
+    baselines.delete(id);
+    if (records.delete(id)) onHistoryChanged();
+}
+
+function markSecretField(el) {
+    secretFields.add(el);
+    const ident = extIdentity(el);
+    if (ident) forgetExtField(ident.id);
+}
+
+/** Watches extension blocks for password fields, including ones that are switched to text later. */
+function watchPasswordFields() {
+    const markAll = () => {
+        for (const h of EXT_HOSTS) document.querySelectorAll(`${h} input[type="password"]`).forEach(el => markSecretField(everPasswordAdd(el)));
+    };
+    const everPasswordAdd = el => { everPassword.add(el); return el; };
+    markAll();
+    const mo = new MutationObserver(list => {
+        for (const m of list) {
+            if (m.type === 'attributes' && m.target instanceof HTMLInputElement && (m.oldValue || '').toLowerCase() === 'password') {
+                markSecretField(everPasswordAdd(m.target));
+            }
+            if (m.type === 'childList' && m.addedNodes.length) {
+                for (const n of m.addedNodes) {
+                    if (!(n instanceof Element)) continue;
+                    if (n.matches('input[type="password"]')) markSecretField(everPasswordAdd(n));
+                    n.querySelectorAll?.('input[type="password"]').forEach(el => markSecretField(everPasswordAdd(el)));
+                }
+            }
+        }
+    });
+    for (const h of EXT_HOSTS) {
+        const host = document.querySelector(h);
+        if (host) mo.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['type'], attributeOldValue: true });
+    }
+    document.addEventListener('focusin', e => {
+        const el = e.target;
+        if (el instanceof HTMLInputElement && el.type === 'password' && el.closest(EXT_HOSTS.join(','))) markSecretField(everPasswordAdd(el));
+    }, true);
 }
 
 const ADAPTERS = [
@@ -691,34 +822,36 @@ const ADAPTERS = [
         source: 'ext',
         selector: EXT_FIELD_SELECTOR,
         identify(el) {
-            if (!extFieldAllowed(el)) return null;
-            const root = extRoot(el);
-            if (!root) return null;
-            const ownerName = extName(root);
-            const label = extFieldLabel(el, root);
-            const fieldKey = el.id ? `#${el.id}` : `${extFields(root).indexOf(el)}|${label}`;
-            return { id: `ext|${ownerName}|${fieldKey}`, ownerKey: ownerName, ownerName, fieldKey, fieldText: label };
+            const ident = extIdentity(el);
+            if (!ident) return null;
+            if (!extFieldAllowed(el)) {
+                // A field that turns out to hold a key loses its whole history.
+                if (!el.matches(EXT_SKIP_SELECTOR)) markSecretFieldIfSecret(el, ident);
+                return null;
+            }
+            return { id: ident.id, ownerKey: ident.ownerKey, ownerName: extName(ident.root), fieldKey: ident.fieldKey, fieldText: extFieldLabel(el, ident.root) };
         },
         find(rec) {
-            for (const root of extRoots()) {
-                if (extName(root) !== rec.ownerKey) continue;
-                const fields = extFields(root);
-                let el = null;
-                if (rec.fieldKey.startsWith('#')) {
-                    el = fields.find(f => `#${f.id}` === rec.fieldKey) || null;
-                } else {
-                    const cut = rec.fieldKey.indexOf('|');
-                    const cand = fields[Number(rec.fieldKey.slice(0, cut))];
-                    // Lists can shift; only accept the field if its label still matches.
-                    if (cand && !cand.id && extFieldLabel(cand, root) === rec.fieldKey.slice(cut + 1)) el = cand;
-                }
-                if (el && extFieldAllowed(el)) return el;
-            }
-            return null;
+            const el = extLocate(rec);
+            return el && extFieldAllowed(el) ? el : null;
         },
         where: rec => t('where_ext', { name: rec.ownerName }),
     },
 ];
+
+/** The recorded extension field, if it is still on the page (no safety checks). */
+function extLocate(rec) {
+            let el = null;
+            if (rec.fieldKey.startsWith('#')) {
+                const root = extRoots().find(r => extRootKey(r) === rec.ownerKey);
+                el = root ? extFields(root).find(f => `#${f.id}` === rec.fieldKey) || null : null;
+            } else {
+                el = fieldNodes.get(rec.fieldKey)?.deref() || null;
+                const root = el?.isConnected ? extRoot(el) : null;
+                if (!root || extRootKey(root) !== rec.ownerKey) el = null;
+            }
+            return el;
+}
 
 const ALL_FIELD_SELECTOR = ADAPTERS.map(a => a.selector).join(',');
 
@@ -787,6 +920,15 @@ function commitPending(id) {
     if (!p) return;
     clearTimeout(p.timer);
     pendings.delete(id);
+    if (p.meta.source === 'ext') {
+        if (looksSecret(p.before) || looksSecret(p.after)) {
+            forgetExtField(id);
+            return;
+        }
+        p.meta.lastValue = p.after;
+        const rec = records.get(id);
+        if (rec) rec.lastValue = p.after;
+    }
     baselines.set(id, p.after);
     if (p.before !== p.after) addStep(p.meta, p.before);
 }
@@ -1090,7 +1232,21 @@ async function readCurrent(rec) {
     if (rec.kind === 'field') {
         const adapter = ADAPTERS.find(a => a.key === rec.adapterKey);
         const el = adapter?.find(rec);
-        if (!el) return { ok: false, msg: t('notOpen', { where: adapter ? adapter.where(rec) : '' }) };
+        if (!el) {
+            if (rec.source === 'ext') {
+                const raw = extLocate(rec);
+                if (raw && raw.isConnected && !raw.matches(EXT_SKIP_SELECTOR) && extRoot(raw) && extFieldSecret(raw, extRoot(raw))) {
+                    forgetExtField(rec.id);
+                    return { ok: false, secret: true, msg: t('extSecret') };
+                }
+            }
+            return { ok: false, msg: t('notOpen', { where: adapter ? adapter.where(rec) : '' }) };
+        }
+        if (rec.source === 'ext') {
+            // The field shows other text than we last saw: the extension switched chat/character/set, or re-filled it.
+            const expected = pendings.has(rec.id) ? pendings.get(rec.id).after : rec.lastValue;
+            if (typeof expected === 'string' && el.value !== expected) return { ok: false, msg: t('extMoved') };
+        }
         return { ok: true, text: el.value, raw: el.value, el };
     }
     if (!bookExists(rec.ownerKey)) return { ok: false, msg: t('bookMissing', { name: rec.ownerKey }) };
@@ -1151,6 +1307,7 @@ async function restore(rec, step, expectedKey) {
             restoring = false;
         }
         baselines.set(rec.id, target);
+        if (rec.source === 'ext') rec.lastValue = target;
         return { ok: true };
     }
 
@@ -2160,6 +2317,13 @@ async function renderPreview(token) {
         now = { ok: false, msg: String(err?.message || err) };
     }
     if (token !== ui.renderToken) return;
+    if (rec.source === 'ext' && (now.secret || rec.steps.some(st => looksSecret(st.value)))) {
+        // Never show a key, not even an older version of the field.
+        forgetExtField(rec.id);
+        ui.body.innerHTML = `<div class="tb-warn">${ICON_WARN}<div><div class="tb-warn-body">${esc(t('extSecret'))}</div></div></div>`;
+        foot.innerHTML = `<div class="tb-actions"><span class="tb-grow"></span><button type="button" class="tb-btn" data-act="back">${esc(t('back'))}</button></div>`;
+        return;
+    }
     const step = rec.steps[ui.stepIndex];
 
     let chips = '';
@@ -2336,7 +2500,7 @@ function settingsHtml(where) {
         ${row(t('set_steps'), t('set_steps_desc'), stepSel)}
         ${row(t('set_float'), t('set_float_desc'), inPanel ? `<label class="tb-switch">${check('floatBtn', s.floatBtn)}<span></span></label>` : `<label class="checkbox_label">${check('floatBtn', s.floatBtn)}</label>`)}
         <div class="tb-row tb-row-wrap"><div class="tb-row-desc">${esc(t('set_float_pos'))}</div>${resetBtn}</div>
-        <div class="tb-row tb-row-col"><div class="tb-row-name">${esc(t('set_sources'))}</div><div class="tb-checks">${sources}</div></div>
+        <div class="tb-row tb-row-col"><div class="tb-row-name">${esc(t('set_sources'))}</div><div class="tb-checks">${sources}</div><div class="tb-row-desc">${esc(t('extKeyNote'))}</div></div>
         <div class="tb-note">${esc(t('set_memory'))}</div>
         <div class="tb-note">${esc(t('limits'))}</div>
         <div class="tb-note tb-version">${esc(t('version', { v: VERSION }))}</div>
@@ -2697,6 +2861,7 @@ async function init() {
     mountWandItem();
     mountFloatButton();
     bindFieldEvents();
+    watchPasswordFields();
     bindStEvents();
     refreshTexts();
 }

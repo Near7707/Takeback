@@ -80,6 +80,9 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - When an entry is deleted, its earlier edit history is cleared (the entry number can be reused by a new entry). The deleted entry itself can still be restored.
 - Prompt history is kept per preset; switch back to the same preset to undo it.
 - Each extension saves its settings in its own way. Takeback puts the old text back and tells the extension the field changed; a few extensions may not pick that up, so check the setting after undoing.
+- Fields that look like API keys or passwords (by name, or because the text contains something key-like) are never recorded, so they cannot be undone. Keep your own copy of keys. A field whose example text looks like a key may be skipped too.
+- If an extension field now shows different text than Takeback last saw (for example the extension switched chat, character or set), Takeback will not undo it. Fields that change with the open chat or character (Summarize's current summary, Image Generation's character prompts, Character Expressions' folder override) and Quick Reply sets are not tracked.
+- Extension fields without an id are remembered by the field itself. If the extension redraws its settings, those older entries can no longer be undone.
 - If another extension saves the same lorebook at the exact moment Takeback writes it, one of the two saves can win. SillyTavern itself has the same limit.
 - A lorebook undo waits until SillyTavern's copy matches the file on the server, but it cannot see a save request that is still travelling over the network. If an older save from SillyTavern arrives after the undo, it can overwrite it. SillyTavern's own saves have the same limit.
 - While an undo is saving, the lorebook editor is locked, but the enlarged text editor (opened with the expand button) is a separate window and is not locked. Avoid typing in it until the undo finishes.
@@ -164,6 +167,9 @@ https://github.com/Near7707/Takeback
 - 로어북 항목을 지우면 그 항목의 이전 수정 기록은 지워져요(새 항목이 같은 번호를 다시 쓸 수 있어서). 지운 항목 자체는 복구할 수 있어요.
 - 프롬프트 기록은 프리셋마다 따로예요. 되돌리려면 같은 프리셋으로 돌아가야 해요.
 - 확장마다 설정을 저장하는 방식이 달라요. Takeback은 옛 글을 칸에 넣고 "바뀌었다"고 알려 주는데, 일부 확장은 이걸 받지 못할 수 있어요. 되돌린 뒤 설정에 잘 들어갔는지 확인해 주세요.
+- API 키·비밀번호처럼 보이는 칸(칸 이름이나 글 내용으로 판단)은 기록하지 않아서 되돌릴 수 없어요. 키는 따로 보관해 주세요. 예시 글이 키처럼 생긴 칸도 빠질 수 있어요.
+- 확장 칸의 글이 Takeback이 마지막으로 본 글과 다르면(확장이 채팅방·캐릭터·세트를 바꿨을 때 등) 되돌리지 않아요. 채팅방·캐릭터마다 바뀌는 칸(채팅 요약의 현재 요약, 이미지 생성의 캐릭터 프롬프트, 감정 표현의 폴더 덮어쓰기)과 빠른 답장 세트는 기록하지 않아요.
+- 이름표(id)가 없는 확장 칸은 그 칸 자체로 기억해요. 확장이 설정 화면을 새로 그리면 그 전 기록은 되돌릴 수 없어요.
 - 다른 확장이 Takeback과 정확히 같은 순간에 같은 로어북을 저장하면 둘 중 하나만 남을 수 있어요. 실리태번 자체도 같은 한계가 있어요.
 - 로어북을 되돌릴 때 실리태번이 들고 있는 내용과 서버 파일이 같아질 때까지 기다리지만, 아직 네트워크를 지나가는 중인 저장 요청은 알 수 없어요. 실리태번의 예전 저장 요청이 되돌린 뒤에 늦게 도착하면 되돌린 내용을 덮을 수 있어요. 실리태번 자체 저장도 같은 한계가 있어요.
 - 되돌리기를 저장하는 동안 로어북 편집 화면은 잠기지만, 확대 버튼으로 연 큰 편집 창은 따로 떠 있는 창이라 잠기지 않아요. 저장이 끝날 때까지 그 창에는 입력하지 마세요.
