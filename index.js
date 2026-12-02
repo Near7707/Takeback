@@ -5,7 +5,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.3.3';
+const VERSION = '0.3.4';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -679,33 +679,9 @@ function extIdentity(el) {
         fieldKey = `#${el.id}`;
     } else {
         fieldIdx = extFields(root).indexOf(el);
-        if (!fieldTokens.has(el)) adoptRedrawnField(el, root, ownerKey, fieldIdx);
         fieldKey = fieldToken(el);
     }
     return { id: `ext|${ownerKey}|${fieldKey}`, ownerKey, fieldKey, fieldIdx, root };
-}
-
-/**
- * Some extensions redraw their settings, replacing id-less fields. A new node at the same place with the
- * same label takes over the old record. The lastValue check still refuses unless its text is the same.
- */
-function adoptRedrawnField(el, root, ownerKey, idx) {
-    const label = extFieldLabelFull(el, root);
-    if (labelShared(el, root, label)) return;
-    for (const rec of records.values()) {
-        if (rec.source !== 'ext' || rec.ownerKey !== ownerKey || rec.fieldIdx !== idx || rec.fieldLabelFull !== label) continue;
-        if (rec.fieldKey.startsWith('#')) continue;
-        const old = fieldNodes.get(rec.fieldKey)?.deref();
-        if (old && old.isConnected) continue;
-        fieldTokens.set(el, rec.fieldKey);
-        fieldNodes.set(rec.fieldKey, new WeakRef(el));
-        return;
-    }
-}
-
-/** Another id-less field in the block has the same label: rows could swap places, so never take over. */
-function labelShared(el, root, label) {
-    return extFields(root).some(f => f !== el && !f.id && extFieldLabelFull(f, root) === label);
 }
 
 /** Drops everything Takeback holds for a field once it looks secret. */
@@ -731,6 +707,7 @@ function forgetExtField(id) {
 /** A record shown in the open compare screen is gone: replace the screen with a note (no stale undo button). */
 function closePreviewOf(id, msgKey) {
     if (!(ui.preview?.recId === id || (ui.view === 'preview' && ui.recId === id))) return false;
+    if (ui.view !== 'preview') { ui.preview = null; return false; }
     ui.preview = null;
     ui.renderToken++;
     if (isPanelOpen() && ui.view === 'preview' && ui.body) {
@@ -903,16 +880,7 @@ function extLocate(rec) {
                 el = fieldNodes.get(rec.fieldKey)?.deref() || null;
                 const root = el?.isConnected ? extRoot(el) : null;
                 if (!root || extRootKey(root) !== rec.ownerKey) el = null;
-                if (!el && rec.ownerKey.startsWith('#') && rec.fieldIdx >= 0) {
-                    const r = extRoots().find(x => extRootKey(x) === rec.ownerKey);
-                    const cand = r ? extFields(r)[rec.fieldIdx] : null;
-                    if (cand && !cand.id && !fieldTokens.has(cand) && extFieldLabelFull(cand, r) === rec.fieldLabelFull
-                        && !labelShared(cand, r, rec.fieldLabelFull)) {
-                        fieldTokens.set(cand, rec.fieldKey);
-                        fieldNodes.set(rec.fieldKey, new WeakRef(cand));
-                        el = cand;
-                    }
-                }
+                // A redrawn id-less field cannot be told apart from a new one, so it is never written.
             }
             return el;
 }
@@ -2477,7 +2445,7 @@ async function onPanelClick(e) {
     if (act === 'back') {
         if (ui.view === 'settings') ui.view = ui.prevView === 'settings' ? 'list' : ui.prevView;
         else if (ui.view === 'bkImport') ui.view = 'bkCompare';
-        else { ui.view = 'list'; ui.bkv = null; }
+        else { ui.view = 'list'; ui.bkv = null; ui.preview = null; ui.renderToken++; }
         ui.warn = false;
         return renderPanel();
     }
@@ -2520,6 +2488,7 @@ async function onPanelClick(e) {
     }
     if (act === 'filter') { ui.filter = btn.dataset.k; return renderPanel(); }
     if (act === 'open') {
+        ui.preview = null; ui.renderToken++;
         ui.recId = btn.dataset.id; ui.stepIndex = 0; ui.showAll = false; ui.warn = false; ui.view = 'preview';
         return renderPanel();
     }

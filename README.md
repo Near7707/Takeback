@@ -84,7 +84,7 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - If an extension field now shows different text than Takeback last saw (for example the extension switched chat, character or set), Takeback will not undo it, and its older history for that field is dropped once you edit it there. Fields that change with the open chat or character (Summarize's current summary, Image Generation's character prompts, Character Expressions' folder override, the per-character voice instructions of OpenAI TTS) and Quick Reply sets are not tracked.
 - If an extension fills a field by itself without you typing in it, Takeback records that as an edit. If an extension uses one field for several chats or characters and switches it this way, an undo can go to the wrong chat or character. The compare screen always shows what will be written, so check it before undoing.
 - Some extensions tidy a field after you leave it (for example removing spaces at the end). Takeback then sees different text and drops that field's history the next time you edit it.
-- Extension fields without an id are remembered by the field itself. If the extension redraws its settings, Takeback picks up the new field only when it is in the same place, has the same label and still shows the same text. Fields that share a label with another field in the same extension are not picked up.
+- Extension fields without an id are remembered by the field itself. If the extension redraws its settings, the new field cannot be told apart from a newly added one, so its earlier history can no longer be undone. Fields with an id are not affected.
 - If another extension saves the same lorebook at the exact moment Takeback writes it, one of the two saves can win. SillyTavern itself has the same limit.
 - A lorebook undo waits until SillyTavern's copy matches the file on the server, but it cannot see a save request that is still travelling over the network. If an older save from SillyTavern arrives after the undo, it can overwrite it. SillyTavern's own saves have the same limit.
 - While an undo is saving, the lorebook editor is locked, but the enlarged text editor (opened with the expand button) is a separate window and is not locked. Avoid typing in it until the undo finishes.
@@ -173,7 +173,7 @@ https://github.com/Near7707/Takeback
 - 확장 칸의 글이 Takeback이 마지막으로 본 글과 다르면(확장이 채팅방·캐릭터·세트를 바꿨을 때 등) 되돌리지 않고, 그 칸을 다시 고치면 옛 기록은 버려요. 채팅방·캐릭터마다 바뀌는 칸(채팅 요약의 현재 요약, 이미지 생성의 캐릭터 프롬프트, 감정 표현의 폴더 덮어쓰기, OpenAI TTS의 캐릭터별 목소리 지시)과 빠른 답장 세트는 기록하지 않아요.
 - 확장이 사용자가 입력하지 않았는데 칸을 스스로 채우면, Takeback은 그것도 수정으로 기록해요. 한 칸을 여러 채팅방·캐릭터에 같이 쓰는 확장이 이렇게 칸을 바꾸면, 되돌리기가 다른 채팅방·캐릭터에 들어갈 수 있어요. 비교 화면에 들어갈 글이 그대로 보이니 되돌리기 전에 확인해 주세요.
 - 칸을 떠난 뒤 글을 다듬는 확장(끝 공백 지우기 등)은 Takeback이 다른 글로 보게 돼서, 그 칸을 다시 고치면 옛 기록을 버려요.
-- 이름표(id)가 없는 확장 칸은 그 칸 자체로 기억해요. 확장이 설정 화면을 새로 그리면, 같은 자리·같은 칸 이름에 글도 같을 때만 이어서 되돌려요. 같은 확장 안에 이름이 같은 칸이 또 있으면 이어받지 않아요.
+- 이름표(id)가 없는 확장 칸은 그 칸 자체로 기억해요. 확장이 설정 화면을 새로 그리면 새로 생긴 칸과 구별할 수 없어서, 그 전 기록은 되돌릴 수 없어요. 이름표(id)가 있는 칸은 상관없어요.
 - 다른 확장이 Takeback과 정확히 같은 순간에 같은 로어북을 저장하면 둘 중 하나만 남을 수 있어요. 실리태번 자체도 같은 한계가 있어요.
 - 로어북을 되돌릴 때 실리태번이 들고 있는 내용과 서버 파일이 같아질 때까지 기다리지만, 아직 네트워크를 지나가는 중인 저장 요청은 알 수 없어요. 실리태번의 예전 저장 요청이 되돌린 뒤에 늦게 도착하면 되돌린 내용을 덮을 수 있어요. 실리태번 자체 저장도 같은 한계가 있어요.
 - 되돌리기를 저장하는 동안 로어북 편집 화면은 잠기지만, 확대 버튼으로 연 큰 편집 창은 따로 떠 있는 창이라 잠기지 않아요. 저장이 끝날 때까지 그 창에는 입력하지 마세요.
