@@ -5,14 +5,14 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
 const WI_COMMIT_MS = 2500;
 const MAX_RECORDS = 300;
 const STEP_CHOICES = [5, 10, 20, 30];
-const SOURCES = ['card', 'lore', 'persona', 'note', 'preset'];
+const SOURCES = ['card', 'lore', 'persona', 'note', 'preset', 'ext'];
 
 /* ------------------------------------------------------------------ */
 /* Text                                                                */
@@ -35,6 +35,7 @@ const TEXT = {
         src_persona: 'Persona',
         src_note: 'Note',
         src_preset: 'Preset',
+        src_ext: 'Extension',
         steps: 'History: {n}',
         deletedEntry: '🗑 Entry deleted',
         footer: '💡 Tap an item to compare before undoing. History is cleared when the page reloads.',
@@ -56,6 +57,7 @@ const TEXT = {
         where_persona: 'the persona {name}',
         where_note: 'Author\'s Note',
         where_preset: 'the prompt editor for {name}',
+        where_ext: 'the {name} settings in the Extensions tab',
         bookMissing: 'The lorebook "{name}" no longer exists.',
         entryMissing: 'This entry no longer exists in the lorebook.',
         showAll: 'Show all',
@@ -74,7 +76,9 @@ const TEXT = {
         notReached: 'could not reach the server. Nothing was undone; your history is kept.',
         unknownSave: 'the connection dropped, so it is not clear whether the lorebook was saved. Reload the page before editing this lorebook; your history is kept.',
         presetHint: 'Prompts change in the edit form only. Press Save in the prompt editor to keep it.',
+        extHint: 'Each extension saves in its own way. After undoing, check that the setting took effect.',
         undonePreset: 'Undone in the edit form. Press Save in the prompt editor to keep it.',
+        undoneExt: 'Undone. Each extension saves in its own way, so check that the setting took effect.',
         restored: 'Entry restored.',
         stoppedTitle: 'Not undone',
         stoppedBody: 'This item changed after the preview opened, or another character or lorebook is open now. Open it again from the list.',
@@ -99,6 +103,7 @@ const TEXT = {
         field_note_chara: 'Character Author\'s Note',
         field_note_default: 'Default Author\'s Note',
         field_prompt: 'Prompt',
+        field_ext: 'Text field',
         defaultNoteOwner: 'Default',
         entryUid: 'Entry {n}',
         set_language: 'Language',
@@ -188,6 +193,7 @@ const TEXT = {
         src_persona: '페르소나',
         src_note: '노트',
         src_preset: '프리셋',
+        src_ext: '확장',
         steps: '기록 {n}단계',
         deletedEntry: '🗑 항목 삭제됨',
         footer: '💡 항목을 누르면 비교 화면이 떠요. 새로고침하면 기록이 사라져요.',
@@ -209,6 +215,7 @@ const TEXT = {
         where_persona: '페르소나 {name}',
         where_note: '작가 노트',
         where_preset: '{name} 프롬프트 편집 창',
+        where_ext: '확장 탭의 {name} 설정',
         bookMissing: '로어북 "{name}"이(가) 더 이상 없어요.',
         entryMissing: '로어북에 이 항목이 더 이상 없어요.',
         showAll: '전체 보기',
@@ -227,7 +234,9 @@ const TEXT = {
         notReached: '서버에 연결하지 못했어요. 되돌리지 않았고 기록은 그대로 남아 있어요.',
         unknownSave: '연결이 끊겨서 로어북이 저장됐는지 알 수 없어요. 이 로어북을 고치기 전에 페이지를 새로고침해 주세요. 기록은 그대로 남아 있어요.',
         presetHint: '프롬프트는 편집 창에서만 바뀌어요. 프롬프트 편집 창에서 저장을 눌러야 적용돼요.',
+        extHint: '확장마다 저장 방식이 달라요. 되돌린 뒤 설정에 잘 들어갔는지 한번 확인해 주세요.',
         undonePreset: '편집 창에서 되돌렸어요. 프롬프트 편집 창에서 저장을 눌러 주세요.',
+        undoneExt: '되돌렸어요. 확장마다 저장 방식이 달라서, 설정에 잘 들어갔는지 확인해 주세요.',
         restored: '항목을 복구했어요.',
         stoppedTitle: '되돌리지 않았어요',
         stoppedBody: '미리보기를 연 뒤에 이 항목이 또 바뀌었거나, 다른 캐릭터·로어북이 열려 있어요. 목록에서 다시 열어 주세요.',
@@ -252,6 +261,7 @@ const TEXT = {
         field_note_chara: '캐릭터 작가 노트',
         field_note_default: '기본 작가 노트',
         field_prompt: '프롬프트',
+        field_ext: '글 칸',
         defaultNoteOwner: '기본',
         entryUid: '항목 {n}',
         set_language: '언어',
@@ -509,6 +519,82 @@ function isVisible(el) {
     return !!el && el.isConnected && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 }
 
+/* Other extensions' settings: text fields only (checkboxes, lists and sliders are quick to redo by hand). */
+const EXT_HOSTS = ['#extensions_settings', '#extensions_settings2'];
+const EXT_ROOT_SELECTOR = EXT_HOSTS.map(h => `${h} > *`).join(',');
+const TEXT_FIELD_KINDS = ['textarea', 'input[type="text"]', 'input:not([type])'];
+const EXT_FIELD_SELECTOR = EXT_HOSTS.flatMap(h => TEXT_FIELD_KINDS.map(k => `${h} ${k}`)).join(',');
+// Never record anything that looks like a key or password (the compare view would show it).
+const SECRET_HINT_RE = /api.?key|apikey|secret|token|passw|bearer|authoriz|authentic|credential|cookie|(^|[^a-z])key([^a-z]|$)|api\s*키|비밀|토큰/i;
+const SECRET_VALUE_RE = /^\s*(sk-|sk_|pk-|nai-|pst-|aiza|ghp_|gho_|xox[abp]-|hf_|ey[a-z0-9_-]{10,}\.)|^[A-Za-z0-9_\-.=+]{32,}$/i;
+
+function cleanLabel(s) {
+    const v = String(s || '').replace(/\s+/g, ' ').trim();
+    return v.length > 40 ? `${v.slice(0, 39)}…` : v;
+}
+
+function extRoots() {
+    return [...document.querySelectorAll(EXT_ROOT_SELECTOR)].filter(r => r.id !== 'takeback_settings');
+}
+
+function extRoot(el) {
+    const root = el.closest(EXT_ROOT_SELECTOR);
+    return root && root.id !== 'takeback_settings' ? root : null;
+}
+
+function extName(root) {
+    const head = root.querySelector('.inline-drawer-header');
+    const name = cleanLabel((head?.querySelector('b') || head)?.textContent);
+    return name || root.id || cleanLabel(root.className) || '?';
+}
+
+function extFields(root) {
+    return [...root.querySelectorAll(TEXT_FIELD_KINDS.join(','))];
+}
+
+/** Text near a field without the field's own contents. */
+function textWithoutFields(node) {
+    const copy = node.cloneNode(true);
+    copy.querySelectorAll('textarea, input, select, option, button').forEach(n => n.remove());
+    return cleanLabel(copy.textContent);
+}
+
+function extFieldLabel(el, root) {
+    if (el.id) {
+        const lab = root.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        const v = lab && textWithoutFields(lab);
+        if (v) return v;
+    }
+    const wrap = el.closest('label');
+    if (wrap && root.contains(wrap)) {
+        const v = textWithoutFields(wrap);
+        if (v) return v;
+    }
+    for (const start of [el, el.parentElement]) {
+        let sib = start?.previousElementSibling;
+        for (let i = 0; sib && i < 3; i++, sib = sib.previousElementSibling) {
+            if (sib.matches('textarea, input, select')) break;
+            const v = textWithoutFields(sib);
+            if (v) return v;
+        }
+        if (start === root) break;
+    }
+    return cleanLabel(el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('name') || el.id) || t('field_ext');
+}
+
+function extFieldAllowed(el) {
+    if (!(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement)) return false;
+    if (el instanceof HTMLInputElement && el.type !== 'text') return false;
+    if (el.disabled || el.readOnly) return false;
+    const root = extRoot(el);
+    if (!root) return false;
+    const hints = [el.id, el.name, el.className, el.getAttribute('placeholder'), el.getAttribute('title'),
+        el.getAttribute('aria-label'), el.getAttribute('autocomplete'), extFieldLabel(el, root)].join(' ');
+    if (SECRET_HINT_RE.test(hints)) return false;
+    if (SECRET_VALUE_RE.test(el.value || '')) return false;
+    return true;
+}
+
 const ADAPTERS = [
     {
         key: 'card',
@@ -598,6 +684,39 @@ const ADAPTERS = [
             return el;
         },
         where: rec => t('where_preset', { name: `${rec.presetName} · ${rec.ownerName}` }),
+    },
+    {
+        // Text fields in other extensions' settings (Extensions tab). Last, so the fields above win.
+        key: 'ext',
+        source: 'ext',
+        selector: EXT_FIELD_SELECTOR,
+        identify(el) {
+            if (!extFieldAllowed(el)) return null;
+            const root = extRoot(el);
+            if (!root) return null;
+            const ownerName = extName(root);
+            const label = extFieldLabel(el, root);
+            const fieldKey = el.id ? `#${el.id}` : `${extFields(root).indexOf(el)}|${label}`;
+            return { id: `ext|${ownerName}|${fieldKey}`, ownerKey: ownerName, ownerName, fieldKey, fieldText: label };
+        },
+        find(rec) {
+            for (const root of extRoots()) {
+                if (extName(root) !== rec.ownerKey) continue;
+                const fields = extFields(root);
+                let el = null;
+                if (rec.fieldKey.startsWith('#')) {
+                    el = fields.find(f => `#${f.id}` === rec.fieldKey) || null;
+                } else {
+                    const cut = rec.fieldKey.indexOf('|');
+                    const cand = fields[Number(rec.fieldKey.slice(0, cut))];
+                    // Lists can shift; only accept the field if its label still matches.
+                    if (cand && !cand.id && extFieldLabel(cand, root) === rec.fieldKey.slice(cut + 1)) el = cand;
+                }
+                if (el && extFieldAllowed(el)) return el;
+            }
+            return null;
+        },
+        where: rec => t('where_ext', { name: rec.ownerName }),
     },
 ];
 
@@ -1026,6 +1145,8 @@ async function restore(rec, step, expectedKey) {
         try {
             now.el.value = target;
             now.el.dispatchEvent(new Event('input', { bubbles: true }));
+            // Extensions save on input, change or blur; change covers most that skip input.
+            if (rec.source === 'ext') now.el.dispatchEvent(new Event('change', { bubbles: true }));
         } finally {
             restoring = false;
         }
@@ -1731,7 +1852,7 @@ function timeAgo(ts) {
 function recTitle(rec) {
     if (rec.kind === 'wiDel') return `${rec.ownerName} · ${rec.entryName}`;
     if (rec.kind === 'wi') return `${rec.ownerName} · ${rec.entryName}`;
-    return `${rec.ownerName} · ${t(rec.fieldLabel)}`;
+    return `${rec.ownerName} · ${rec.fieldText || t(rec.fieldLabel)}`;
 }
 
 function recSub(rec) {
@@ -2077,6 +2198,7 @@ async function renderPreview(token) {
     const canUndo = now.ok && !same;
     const toggle = rec.kind === 'wiDel' || !now.ok ? '' : `<button type="button" class="tb-btn tb-small" data-act="toggleAll">${esc(ui.showAll ? t('showChanges') : t('showAll'))}</button>`;
     const hint = rec.source === 'preset' ? t('presetHint')
+        : rec.source === 'ext' ? `${t('keepNote')} ${t('extHint')}`
         : rec.kind === 'wiDel' ? ''
         : rec.kind === 'field' ? `${t('keepNote')} ${t('delayedHint')}`
         : t('keepNote');
@@ -2184,6 +2306,7 @@ async function onPanelClick(e) {
 
 function doneText(rec) {
     if (rec.source === 'preset') return t('undonePreset');
+    if (rec.source === 'ext') return t('undoneExt');
     if (rec.kind === 'field') return t('undoneDelayed');
     return t('undone');
 }

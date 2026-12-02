@@ -193,6 +193,7 @@
 .tb-tag-lore { --tb-tag: #4f9a6a; }
 .tb-tag-persona, .tb-tag-note { --tb-tag: #b0874f; }
 .tb-tag-preset { --tb-tag: #5f86b5; }
+.tb-tag-ext { --tb-tag: #7d8a5a; }
 
 /* compare */
 .tb-compare { display: flex; flex-direction: column; gap: 6px; }

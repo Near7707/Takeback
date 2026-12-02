@@ -38,12 +38,14 @@ SillyTavern writes a backup of a chat to the server when it saves the chat. Take
 | Persona | Description |
 | Author's Note | Character Author's Note, Default Author's Note |
 | Preset | Prompts in the prompt manager edit form (press **Save** in the prompt editor afterwards) |
+| Extensions tab | Text fields in other extensions' settings (fields that look like API keys or passwords are skipped) |
 
 ### Not tracked
 
 - Chat messages and the per-chat Author's Note. Takeback never calls chat saving itself. (Use the **Chat backups** tab to look at earlier versions of a chat.)
 - Regex scripts and Quick Replies (their editors are modal popups).
 - Alternate greetings.
+- Checkboxes, dropdowns and sliders in extension settings, and windows that extensions open on their own.
 
 ## How it saves
 
@@ -77,6 +79,7 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - Card, persona and Author's Note undos are saved by SillyTavern about a second later, like normal typing. Switching characters or closing the page right after undoing can drop that save. Takeback shows a reminder when you undo.
 - When an entry is deleted, its earlier edit history is cleared (the entry number can be reused by a new entry). The deleted entry itself can still be restored.
 - Prompt history is kept per preset; switch back to the same preset to undo it.
+- Each extension saves its settings in its own way. Takeback puts the old text back and tells the extension the field changed; a few extensions may not pick that up, so check the setting after undoing.
 - If another extension saves the same lorebook at the exact moment Takeback writes it, one of the two saves can win. SillyTavern itself has the same limit.
 - A lorebook undo waits until SillyTavern's copy matches the file on the server, but it cannot see a save request that is still travelling over the network. If an older save from SillyTavern arrives after the undo, it can overwrite it. SillyTavern's own saves have the same limit.
 - While an undo is saving, the lorebook editor is locked, but the enlarged text editor (opened with the expand button) is a separate window and is not locked. Avoid typing in it until the undo finishes.
@@ -128,12 +131,14 @@ Tested with SillyTavern 1.19.1.
 | 페르소나 | 설명 |
 | 작가 노트 | 캐릭터 작가 노트, 기본 작가 노트 |
 | 프리셋 | 프롬프트 관리자 편집 창의 프롬프트 (되돌린 뒤 편집 창에서 **저장**을 눌러야 적용돼요) |
+| 확장 탭 | 다른 확장 설정의 글 칸 (API 키·비밀번호처럼 보이는 칸은 기록하지 않아요) |
 
 ### 기록하지 않는 것
 
 - 채팅 메시지, 채팅방별 작가 노트 (Takeback은 채팅 저장을 직접 부르지 않아요. 채팅의 예전 모습은 **채팅 백업** 탭에서 볼 수 있어요)
 - 정규식, 퀵 리플라이 (편집 창이 다른 화면을 막는 팝업이라서)
 - 추가 첫 인사(Alternate greetings)
+- 확장 설정의 체크칸·드롭다운·슬라이더, 확장이 따로 띄우는 창
 
 ### 저장 방식
 
@@ -158,6 +163,7 @@ https://github.com/Near7707/Takeback
 - 카드·페르소나·작가 노트를 되돌리면 실리태번이 평소 입력처럼 약 1초 뒤에 저장해요. 되돌린 직후 바로 다른 캐릭터로 넘어가거나 창을 닫으면 저장이 빠질 수 있어서, 되돌릴 때 안내를 띄워요.
 - 로어북 항목을 지우면 그 항목의 이전 수정 기록은 지워져요(새 항목이 같은 번호를 다시 쓸 수 있어서). 지운 항목 자체는 복구할 수 있어요.
 - 프롬프트 기록은 프리셋마다 따로예요. 되돌리려면 같은 프리셋으로 돌아가야 해요.
+- 확장마다 설정을 저장하는 방식이 달라요. Takeback은 옛 글을 칸에 넣고 "바뀌었다"고 알려 주는데, 일부 확장은 이걸 받지 못할 수 있어요. 되돌린 뒤 설정에 잘 들어갔는지 확인해 주세요.
 - 다른 확장이 Takeback과 정확히 같은 순간에 같은 로어북을 저장하면 둘 중 하나만 남을 수 있어요. 실리태번 자체도 같은 한계가 있어요.
 - 로어북을 되돌릴 때 실리태번이 들고 있는 내용과 서버 파일이 같아질 때까지 기다리지만, 아직 네트워크를 지나가는 중인 저장 요청은 알 수 없어요. 실리태번의 예전 저장 요청이 되돌린 뒤에 늦게 도착하면 되돌린 내용을 덮을 수 있어요. 실리태번 자체 저장도 같은 한계가 있어요.
 - 되돌리기를 저장하는 동안 로어북 편집 화면은 잠기지만, 확대 버튼으로 연 큰 편집 창은 따로 떠 있는 창이라 잠기지 않아요. 저장이 끝날 때까지 그 창에는 입력하지 마세요.
