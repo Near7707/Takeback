@@ -4,7 +4,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -66,6 +66,10 @@ const TEXT = {
         undo: 'Undo',
         restoreEntry: 'Restore entry',
         undone: 'Undone.',
+        undoneDelayed: 'Undone. SillyTavern saves it about a second later, so wait a moment before switching characters or closing the page.',
+        delayedHint: '⏳ SillyTavern saves this about a second after undoing. Don\'t switch characters right away.',
+        waiting: 'Saving…',
+        notSaved: 'the server did not keep the change. Nothing was undone; your history is kept.',
         presetHint: 'Prompts change in the edit form only. Press Save in the prompt editor to keep it.',
         undonePreset: 'Undone in the edit form. Press Save in the prompt editor to keep it.',
         restored: 'Entry restored.',
@@ -156,6 +160,10 @@ const TEXT = {
         undo: '되돌리기',
         restoreEntry: '항목 복구',
         undone: '되돌렸어요.',
+        undoneDelayed: '되돌렸어요. 실리태번이 약 1초 뒤에 저장하니, 잠깐 기다렸다가 다른 캐릭터로 넘어가거나 창을 닫아 주세요.',
+        delayedHint: '⏳ 되돌린 뒤 약 1초 뒤에 저장돼요. 바로 다른 캐릭터로 넘어가지 마세요.',
+        waiting: '저장 중…',
+        notSaved: '서버에 저장되지 않았어요. 되돌리지 않았고 기록은 그대로 남아 있어요.',
         presetHint: '프롬프트는 편집 창에서만 바뀌어요. 프롬프트 편집 창에서 저장을 눌러야 적용돼요.',
         undonePreset: '편집 창에서 되돌렸어요. 프롬프트 편집 창에서 저장을 눌러 주세요.',
         restored: '항목을 복구했어요.',
@@ -367,6 +375,17 @@ function currentCharacter() {
     return ch?.avatar ? ch : null;
 }
 
+/** While switching characters the selected id changes before the edit form is refilled. */
+function formOwnedBy(ch) {
+    const pole = document.getElementById('avatar_url_pole');
+    return !!pole && pole.value === ch.avatar;
+}
+
+function currentPresetName() {
+    const sel = document.getElementById('settings_preset_openai');
+    return sel && sel.selectedIndex >= 0 ? (sel.options[sel.selectedIndex]?.textContent || '').trim() : '';
+}
+
 function isVisible(el) {
     return !!el && el.isConnected && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 }
@@ -379,7 +398,7 @@ const ADAPTERS = [
         identify(el) {
             if (document.getElementById('form_create')?.getAttribute('actiontype') !== 'editcharacter') return null;
             const ch = currentCharacter();
-            if (!ch) return null;
+            if (!ch || !formOwnedBy(ch)) return null;
             return {
                 id: `card|${ch.avatar}|${el.id}`,
                 ownerKey: ch.avatar,
@@ -391,7 +410,7 @@ const ADAPTERS = [
         find(rec) {
             if (document.getElementById('form_create')?.getAttribute('actiontype') !== 'editcharacter') return null;
             const ch = currentCharacter();
-            if (!ch || ch.avatar !== rec.ownerKey) return null;
+            if (!ch || ch.avatar !== rec.ownerKey || !formOwnedBy(ch)) return null;
             return document.getElementById(rec.fieldKey);
         },
         where: rec => t('where_card', { name: rec.ownerName }),
@@ -450,15 +469,16 @@ const ADAPTERS = [
             const pid = document.getElementById('completion_prompt_manager_popup_entry_form_save')?.dataset?.pmPrompt;
             if (!pid) return null;
             const name = document.getElementById('completion_prompt_manager_popup_entry_form_name')?.value || pid;
-            return { id: `preset|${pid}`, ownerKey: pid, ownerName: name, fieldKey: 'prompt', fieldLabel: 'field_prompt' };
+            const preset = currentPresetName();
+            return { id: `preset|${preset}|${pid}`, ownerKey: pid, presetName: preset, ownerName: name, fieldKey: 'prompt', fieldLabel: 'field_prompt' };
         },
         find(rec) {
             const el = document.getElementById('completion_prompt_manager_popup_entry_form_prompt');
             const pid = document.getElementById('completion_prompt_manager_popup_entry_form_save')?.dataset?.pmPrompt;
-            if (!el || pid !== rec.ownerKey || !isVisible(el)) return null;
+            if (!el || pid !== rec.ownerKey || currentPresetName() !== rec.presetName || !isVisible(el)) return null;
             return el;
         },
-        where: rec => t('where_preset', { name: rec.ownerName }),
+        where: rec => t('where_preset', { name: `${rec.presetName} · ${rec.ownerName}` }),
     },
 ];
 
@@ -547,11 +567,16 @@ function onFieldBlur(el) {
 /* ------------------------------------------------------------------ */
 
 const WI_FIELDS = ['content', 'comment', 'key', 'keysecondary'];
+const WI_QUIET_MS = 1400;
+const WI_QUIET_MAX_MS = 8000;
 /** book name -> { [uid]: entry clone } */
 const wiSnapshots = new Map();
-/** id -> { meta, before, after, timer } */
+/** id -> { meta, before, after, timer }  (before/after are raw values: string or array) */
 const wiPendings = new Map();
-let wiRestoring = 0;
+/** Books whose next WORLDINFO_UPDATED comes from Takeback's own save. */
+const wiOwnSaves = new Map();
+/** Last time anything in the lorebook editor was touched (SillyTavern saves it ~1 s later, shared timer). */
+let wiLastActivity = 0;
 
 function cloneEntry(e) {
     try {
@@ -561,10 +586,25 @@ function cloneEntry(e) {
     }
 }
 
-function wiValue(entry, field) {
+/** Raw value kept in history: keyword lists stay arrays (regex keys may contain commas). */
+function wiRaw(entry, field) {
     const v = entry?.[field];
+    if (Array.isArray(v)) return v.map(x => String(x));
+    if (field === 'key' || field === 'keysecondary') return [];
+    return v == null ? '' : String(v);
+}
+
+function rawText(v) {
     if (Array.isArray(v)) return v.join(', ');
     return v == null ? '' : String(v);
+}
+
+function rawKey(v) {
+    return JSON.stringify(v ?? '');
+}
+
+function cloneRaw(v) {
+    return Array.isArray(v) ? [...v] : v;
 }
 
 function entryLabel(entry, uid) {
@@ -603,14 +643,26 @@ function selectedBookName() {
     return opt.textContent?.trim() || null;
 }
 
+/** Drop edit history of one entry (its uid can be reused by a new entry). */
+function forgetEntry(name, uid) {
+    const prefix = `wi|${name}|${uid}|`;
+    for (const id of [...wiPendings.keys()]) {
+        if (!id.startsWith(prefix)) continue;
+        clearTimeout(wiPendings.get(id).timer);
+        wiPendings.delete(id);
+    }
+    let removed = false;
+    for (const id of [...records.keys()]) {
+        if (id.startsWith(prefix)) { records.delete(id); removed = true; }
+    }
+    if (removed) onHistoryChanged();
+}
+
 function onWorldInfoUpdated(name, data) {
     if (!name || !data?.entries) return;
     const snap = wiSnapshots.get(name);
-    if (!snap) {
-        snapshotBook(name, data);
-        return;
-    }
-    if (wiRestoring > 0 || !sourceEnabled('lore')) {
+    const own = wiOwnSaves.get(name) || 0;
+    if (!snap || own > 0 || !sourceEnabled('lore')) {
         snapshotBook(name, data);
         return;
     }
@@ -619,6 +671,7 @@ function onWorldInfoUpdated(name, data) {
         const old = snap[uid];
         const cur = entries[uid];
         if (!cur) {
+            forgetEntry(name, uid);
             addStep({
                 id: `wiDel|${name}|${uid}|${Date.now()}`,
                 kind: 'wiDel',
@@ -631,12 +684,10 @@ function onWorldInfoUpdated(name, data) {
             delete snap[uid];
             continue;
         }
-        let changed = false;
         for (const field of WI_FIELDS) {
-            const before = wiValue(old, field);
-            const after = wiValue(cur, field);
-            if (before === after) continue;
-            changed = true;
+            const before = wiRaw(old, field);
+            const after = wiRaw(cur, field);
+            if (rawKey(before) === rawKey(after)) continue;
             const id = `wi|${name}|${uid}|${field}`;
             const meta = {
                 id, kind: 'wi', source: 'lore', ownerKey: name, ownerName: name,
@@ -652,10 +703,26 @@ function onWorldInfoUpdated(name, data) {
             clearTimeout(p.timer);
             p.timer = setTimeout(() => commitWiPending(id), WI_COMMIT_MS);
         }
-        if (changed) snap[uid] = cloneEntry(cur);
+        // Keep the whole entry current (enabled, order, probability...) for delete-restore.
+        snap[uid] = cloneEntry(cur);
     }
     for (const uid of Object.keys(entries)) {
         if (!snap[uid]) snap[uid] = cloneEntry(entries[uid]);
+    }
+}
+
+/** Right before SillyTavern deletes an entry, take the newest in-memory copy (last typing may not be saved yet). */
+async function onWiDeleteClick(btn) {
+    try {
+        const name = selectedBookName();
+        const uid = btn.closest('.world_entry')?.getAttribute('uid');
+        const snap = name ? wiSnapshots.get(name) : null;
+        if (!snap || uid == null) return;
+        const data = await ctx()?.loadWorldInfo?.(name);
+        const entry = data?.entries?.[uid];
+        if (entry) snap[uid] = cloneEntry(entry);
+    } catch (err) {
+        console.warn(`[${MODULE}] pre-delete copy failed`, err);
     }
 }
 
@@ -664,15 +731,11 @@ function commitWiPending(id) {
     if (!p) return;
     clearTimeout(p.timer);
     wiPendings.delete(id);
-    if (p.before !== p.after) addStep(p.meta, p.before);
+    if (rawKey(p.before) !== rawKey(p.after)) addStep(p.meta, cloneRaw(p.before));
 }
 
 function commitAllWiPending() {
     for (const id of [...wiPendings.keys()]) commitWiPending(id);
-}
-
-function keysFromText(text) {
-    return String(text).split(',').map(s => s.trim()).filter(Boolean);
 }
 
 function freeUid(entries) {
@@ -687,36 +750,75 @@ function bookExists(name) {
     return Array.isArray(names) ? names.includes(name) : true;
 }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/**
+ * SillyTavern keeps ONE shared delayed lorebook save. An immediate save cancels it,
+ * so wait until the lorebook editor has been quiet long enough for it to run.
+ */
+async function waitWiQuiet() {
+    const start = Date.now();
+    while (Date.now() - wiLastActivity < WI_QUIET_MS) {
+        if (Date.now() - start > WI_QUIET_MAX_MS) return false;
+        await sleep(200);
+    }
+    return true;
+}
+
+async function fetchBookFromServer(name) {
+    const c = ctx();
+    const res = await fetch('/api/worldinfo/get', {
+        method: 'POST',
+        headers: c.getRequestHeaders(),
+        body: JSON.stringify({ name }),
+        cache: 'no-cache',
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+}
+
 /* ------------------------------------------------------------------ */
 /* Current value / restore                                             */
 /* ------------------------------------------------------------------ */
 
-/** Returns { ok, text, el?, entry?, msg? } describing what is there now. */
+/** Returns { ok, text, raw, el?, data?, msg? } describing what is there now. */
 async function readCurrent(rec) {
     if (rec.kind === 'field') {
         const adapter = ADAPTERS.find(a => a.key === rec.adapterKey);
         const el = adapter?.find(rec);
         if (!el) return { ok: false, msg: t('notOpen', { where: adapter ? adapter.where(rec) : '' }) };
-        return { ok: true, text: el.value, el };
+        return { ok: true, text: el.value, raw: el.value, el };
     }
     if (!bookExists(rec.ownerKey)) return { ok: false, msg: t('bookMissing', { name: rec.ownerKey }) };
     const data = await ctx()?.loadWorldInfo?.(rec.ownerKey);
     if (!data?.entries) return { ok: false, msg: t('bookMissing', { name: rec.ownerKey }) };
-    if (rec.kind === 'wiDel') return { ok: true, text: null, data };
+    if (rec.kind === 'wiDel') return { ok: true, text: null, raw: null, data };
     const entry = data.entries[rec.uid];
     if (!entry) return { ok: false, msg: t('entryMissing') };
-    return { ok: true, text: wiValue(entry, rec.fieldKey), data, entry };
+    const raw = wiRaw(entry, rec.fieldKey);
+    return { ok: true, text: rawText(raw), raw, data };
 }
 
-async function restore(rec, stepIndex, expectedText) {
-    const step = rec.steps[stepIndex];
-    if (!step) return { ok: false, stopped: true };
+/**
+ * @param {any} rec
+ * @param {any} step  the exact step object shown in the preview
+ * @param {string|null} expectedKey  rawKey() of the value shown as "Now"
+ */
+async function restore(rec, step, expectedKey) {
+    if (!step || !rec.steps.includes(step)) return { ok: false, stopped: true };
+
+    if (rec.kind !== 'field') {
+        if (!(await waitWiQuiet())) return { ok: false, stopped: true };
+        if (!rec.steps.includes(step) || !records.has(rec.id)) return { ok: false, stopped: true };
+    }
+
     const now = await readCurrent(rec);
     if (!now.ok) return { ok: false, stopped: true };
 
     if (rec.kind === 'field') {
-        if (now.text !== expectedText) return { ok: false, stopped: true };
+        if (rawKey(now.raw) !== expectedKey) return { ok: false, stopped: true };
         commitPending(rec.id);
+        if (!rec.steps.includes(step)) return { ok: false, stopped: true };
         const target = String(step.value);
         addStep(rec, now.text);
         restoring = true;
@@ -731,13 +833,21 @@ async function restore(rec, stepIndex, expectedText) {
     }
 
     if (rec.kind === 'wi') {
-        if (now.text !== expectedText) return { ok: false, stopped: true };
+        if (rawKey(now.raw) !== expectedKey) return { ok: false, stopped: true };
         commitWiPending(rec.id);
-        const target = String(step.value);
+        if (!rec.steps.includes(step)) return { ok: false, stopped: true };
         const data = now.data;
-        addStep(rec, now.text);
-        data.entries[rec.uid][rec.fieldKey] = (rec.fieldKey === 'key' || rec.fieldKey === 'keysecondary') ? keysFromText(target) : target;
-        await saveBook(rec.ownerKey, data);
+        const entry = data.entries[rec.uid];
+        const prev = cloneRaw(entry[rec.fieldKey]);
+        const target = cloneRaw(step.value);
+        entry[rec.fieldKey] = target;
+        const saved = await saveBook(rec.ownerKey, data, srv => rawKey(wiRaw(srv?.entries?.[rec.uid], rec.fieldKey)) === rawKey(target));
+        if (!saved.ok) {
+            entry[rec.fieldKey] = prev;
+            reloadEditor(rec.ownerKey);
+            return { ok: false, msg: saved.msg };
+        }
+        addStep(rec, cloneRaw(now.raw));
         return { ok: true };
     }
 
@@ -749,7 +859,13 @@ async function restore(rec, stepIndex, expectedText) {
         if (uid === null) return { ok: false, msg: 'no free uid' };
         entry.uid = uid;
         data.entries[uid] = entry;
-        await saveBook(rec.ownerKey, data);
+        const want = rawKey(wiRaw(entry, 'content'));
+        const saved = await saveBook(rec.ownerKey, data, srv => !!srv?.entries?.[uid] && rawKey(wiRaw(srv.entries[uid], 'content')) === want);
+        if (!saved.ok) {
+            delete data.entries[uid];
+            reloadEditor(rec.ownerKey);
+            return { ok: false, msg: saved.msg };
+        }
         records.delete(rec.id);
         onHistoryChanged();
         return { ok: true, restoredEntry: true };
@@ -757,20 +873,36 @@ async function restore(rec, stepIndex, expectedText) {
     return { ok: false };
 }
 
-async function saveBook(name, data) {
-    const c = ctx();
-    wiRestoring++;
+function reloadEditor(name) {
     try {
-        await c.saveWorldInfo(name, data, true);
-        snapshotBook(name, data);
-    } finally {
-        wiRestoring--;
-    }
-    try {
-        c.reloadWorldInfoEditor?.(name);
+        ctx()?.reloadWorldInfoEditor?.(name);
     } catch (err) {
         console.warn(`[${MODULE}] editor reload failed`, err);
     }
+}
+
+/** Saves now, then reads the file back from the server to be sure it really landed. */
+async function saveBook(name, data, check) {
+    const c = ctx();
+    wiOwnSaves.set(name, (wiOwnSaves.get(name) || 0) + 1);
+    try {
+        await c.saveWorldInfo(name, data, true);
+    } catch (err) {
+        return { ok: false, msg: err?.message || String(err) };
+    } finally {
+        const n = (wiOwnSaves.get(name) || 1) - 1;
+        if (n > 0) wiOwnSaves.set(name, n); else wiOwnSaves.delete(name);
+    }
+    let srv;
+    try {
+        srv = await fetchBookFromServer(name);
+    } catch (err) {
+        return { ok: false, msg: t('notSaved') };
+    }
+    if (!check(srv)) return { ok: false, msg: t('notSaved') };
+    snapshotBook(name, data);
+    reloadEditor(name);
+    return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1100,14 +1232,14 @@ async function renderPreview(token) {
             <div class="tb-line"><b>${esc(t('field_key'))}:</b> ${esc(keys)}</div>
             <div class="tb-line tb-pre">${esc(e.content || '')}</div>`;
     } else if (now.ok) {
-        const d = buildDiff(now.text, String(step.value), ui.showAll);
+        const d = buildDiff(now.text, rawText(step.value), ui.showAll);
         curHtml = d.cur; tgtHtml = d.tgt; same = d.same;
     } else {
         curHtml = `<div class="tb-muted">${esc(now.msg)}</div>`;
-        tgtHtml = buildDiff(String(step.value), String(step.value), true).tgt;
+        tgtHtml = buildDiff(rawText(step.value), rawText(step.value), true).tgt;
     }
 
-    ui.preview = { recId: rec.id, stepIndex: ui.stepIndex, curText: now.ok ? now.text : null, ok: now.ok };
+    ui.preview = { recId: rec.id, step, curKey: now.ok ? rawKey(now.raw) : null, ok: now.ok };
 
     const warn = ui.warn ? `<div class="tb-warn">${ICON_WARN}<div><div class="tb-warn-title">${esc(t('stoppedTitle'))}</div><div class="tb-warn-body">${esc(t('stoppedBody'))}</div></div></div>` : '';
     ui.body.innerHTML = `${chips}${warn}
@@ -1120,7 +1252,10 @@ async function renderPreview(token) {
 
     const canUndo = now.ok && !same;
     const toggle = rec.kind === 'wiDel' || !now.ok ? '' : `<button type="button" class="tb-btn tb-small" data-act="toggleAll">${esc(ui.showAll ? t('showChanges') : t('showAll'))}</button>`;
-    const hint = rec.source === 'preset' ? t('presetHint') : (rec.kind === 'wiDel' ? '' : t('keepNote'));
+    const hint = rec.source === 'preset' ? t('presetHint')
+        : rec.kind === 'wiDel' ? ''
+        : rec.kind === 'field' ? `${t('keepNote')} ${t('delayedHint')}`
+        : t('keepNote');
     foot.innerHTML = `${hint ? `<div class="tb-note">${esc(hint)}</div>` : ''}
         <div class="tb-actions">${toggle}<span class="tb-grow"></span>
         <button type="button" class="tb-btn" data-act="back">${esc(t('cancel'))}</button>
@@ -1152,10 +1287,11 @@ async function onPanelClick(e) {
         if (!rec) return;
         ui.busy = true;
         btn.disabled = true;
+        if (rec.kind !== 'field') btn.textContent = t('waiting');
         try {
-            const res = await restore(rec, ui.preview.stepIndex, ui.preview.curText);
+            const res = await restore(rec, ui.preview.step, ui.preview.curKey);
             if (res.ok) {
-                toast('success', res.restoredEntry ? t('restored') : (rec.source === 'preset' ? t('undonePreset') : t('undone')));
+                toast('success', res.restoredEntry ? t('restored') : doneText(rec));
                 ui.view = 'list';
                 ui.warn = false;
             } else if (res.stopped) {
@@ -1171,6 +1307,12 @@ async function onPanelClick(e) {
             if (isPanelOpen()) renderPanel();
         }
     }
+}
+
+function doneText(rec) {
+    if (rec.source === 'preset') return t('undonePreset');
+    if (rec.kind === 'field') return t('undoneDelayed');
+    return t('undone');
 }
 
 function toast(kind, msg) {
@@ -1480,6 +1622,16 @@ function bindFieldEvents() {
     $(document).on('focusin.takeback', ALL_FIELD_SELECTOR, function () { onFieldFocus(this); });
     $(document).on('input.takeback', ALL_FIELD_SELECTOR, function (e, extra) { onFieldInput(this, extra); });
     $(document).on('focusout.takeback', ALL_FIELD_SELECTOR, function () { onFieldBlur(this); });
+    // Lorebook editor activity (SillyTavern saves it with one shared ~1 s delayed save).
+    const markWi = e => {
+        const target = e.target instanceof Element ? e.target : null;
+        if (target?.closest('#WorldInfo, #world_popup')) wiLastActivity = Date.now();
+    };
+    for (const type of ['input', 'change', 'click', 'keydown', 'paste']) document.addEventListener(type, markWi, true);
+    document.addEventListener('click', e => {
+        const btn = e.target instanceof Element ? e.target.closest('#world_popup .delete_entry_button') : null;
+        if (btn) onWiDeleteClick(btn);
+    }, true);
     // Expanded editor: remember the value before the popup starts editing the field.
     document.addEventListener('click', e => {
         const btn = e.target instanceof Element ? e.target.closest('.editor_maximize') : null;

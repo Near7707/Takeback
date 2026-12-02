@@ -27,7 +27,7 @@ SillyTavern saves character cards and lorebooks as you type, so a mistaken edit 
 
 ### Not tracked
 
-- Chat messages and the per-chat Author's Note (Takeback never writes to chats).
+- Chat messages and the per-chat Author's Note. Takeback never calls chat saving itself.
 - Regex scripts and Quick Replies (their editors are modal popups).
 - Alternate greetings.
 
@@ -35,7 +35,7 @@ SillyTavern saves character cards and lorebooks as you type, so a mistaken edit 
 
 - History is kept **in memory only**. Reloading the page clears it. On iPhone, Safari may reload a tab in the background, which also clears it.
 - Undoing a character card, persona or Author's Note field puts the old text back into the field and lets SillyTavern save it the same way it does when you type.
-- Undoing a lorebook change writes the entry back to the lorebook and refreshes the lorebook editor.
+- Undoing a lorebook change waits until the lorebook editor has been idle for a moment (so SillyTavern's own pending save is not cancelled), writes the entry back, checks that the server kept it, and refreshes the editor. If the server did not keep it, nothing is undone and the history stays.
 - Takeback stores only its own settings (language, steps, button position, what to track).
 
 ## Install
@@ -60,6 +60,9 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - Lorebook entries restored after deletion keep their content and settings, but extra card-format data kept for lorebooks embedded in a character card is not restored.
 - After a lorebook undo the editor is refreshed, so open entries collapse.
 - If keywords are edited in the tag-style key box, the change is recorded once the lorebook has been saved (about a second later).
+- Card, persona and Author's Note undos are saved by SillyTavern about a second later, like normal typing. Switching characters or closing the page right after undoing can drop that save. Takeback shows a reminder when you undo.
+- When an entry is deleted, its earlier edit history is cleared (the entry number can be reused by a new entry). The deleted entry itself can still be restored.
+- Prompt history is kept per preset; switch back to the same preset to undo it.
 
 Tested with SillyTavern 1.19.1.
 
@@ -92,7 +95,7 @@ Tested with SillyTavern 1.19.1.
 
 ### 기록하지 않는 것
 
-- 채팅 메시지, 채팅방별 작가 노트 (Takeback은 채팅에 저장하지 않아요)
+- 채팅 메시지, 채팅방별 작가 노트 (Takeback은 채팅 저장을 직접 부르지 않아요)
 - 정규식, 퀵 리플라이 (편집 창이 다른 화면을 막는 팝업이라서)
 - 추가 첫 인사(Alternate greetings)
 
@@ -100,7 +103,7 @@ Tested with SillyTavern 1.19.1.
 
 - 기록은 **메모리에만** 있어요. 새로고침하면 사라져요. 아이폰은 사파리가 탭을 저절로 새로고침할 때도 있어요.
 - 카드·페르소나·작가 노트는 옛 글을 칸에 다시 넣고, 저장은 실리태번이 입력할 때와 똑같이 해요.
-- 로어북은 항목을 로어북에 다시 쓰고 로어북 편집 화면을 새로 그려요.
+- 로어북은 편집 화면이 잠깐 조용해질 때까지 기다린 뒤(실리태번이 예약해 둔 저장을 끊지 않게) 항목을 다시 쓰고, 서버에 실제로 저장됐는지 확인한 다음 편집 화면을 새로 그려요. 저장이 안 됐으면 되돌리지 않고 기록도 그대로 남겨요.
 - Takeback이 따로 저장하는 건 자기 설정(언어, 단계 수, 버튼 위치, 기록할 곳)뿐이에요.
 
 ### 설치
@@ -116,5 +119,8 @@ https://github.com/Near7707/Takeback
 - 삭제 뒤 복구한 로어북 항목은 내용과 설정은 돌아오지만, 캐릭터 카드에 들어 있는 로어북의 카드 형식 추가 정보는 돌아오지 않아요.
 - 로어북을 되돌리면 편집 화면을 새로 그려서 펼쳐 둔 항목이 접혀요.
 - 태그 모양 키워드 칸에서 고친 키워드는 로어북이 저장된 뒤(약 1초 뒤)에 기록돼요.
+- 카드·페르소나·작가 노트를 되돌리면 실리태번이 평소 입력처럼 약 1초 뒤에 저장해요. 되돌린 직후 바로 다른 캐릭터로 넘어가거나 창을 닫으면 저장이 빠질 수 있어서, 되돌릴 때 안내를 띄워요.
+- 로어북 항목을 지우면 그 항목의 이전 수정 기록은 지워져요(새 항목이 같은 번호를 다시 쓸 수 있어서). 지운 항목 자체는 복구할 수 있어요.
+- 프롬프트 기록은 프리셋마다 따로예요. 되돌리려면 같은 프리셋으로 돌아가야 해요.
 
 실리태번 1.19.1에서 시험했어요.
