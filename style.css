@@ -365,5 +365,5 @@
 
 /* while Takeback writes a lorebook */
 #WorldInfo.tb-wi-locked #world_popup { pointer-events: none; opacity: .7; }
-.tb-panel.tb-busy .tb-head button,
+.tb-panel.tb-busy .tb-head button:not([data-act="close"]),
 .tb-panel.tb-busy .tb-foot button { pointer-events: none; opacity: .5; }

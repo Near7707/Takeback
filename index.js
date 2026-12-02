@@ -4,7 +4,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -71,6 +71,7 @@ const TEXT = {
         waiting: 'Saving…',
         notSaved: 'the server did not keep the change. Nothing was undone; your history is kept.',
         notReached: 'could not reach the server. Nothing was undone; your history is kept.',
+        unknownSave: 'the connection dropped, so it is not clear whether the lorebook was saved. Reload the page before editing this lorebook; your history is kept.',
         presetHint: 'Prompts change in the edit form only. Press Save in the prompt editor to keep it.',
         undonePreset: 'Undone in the edit form. Press Save in the prompt editor to keep it.',
         restored: 'Entry restored.',
@@ -166,6 +167,7 @@ const TEXT = {
         waiting: '저장 중…',
         notSaved: '서버에 저장되지 않았어요. 되돌리지 않았고 기록은 그대로 남아 있어요.',
         notReached: '서버에 연결하지 못했어요. 되돌리지 않았고 기록은 그대로 남아 있어요.',
+        unknownSave: '연결이 끊겨서 로어북이 저장됐는지 알 수 없어요. 이 로어북을 고치기 전에 페이지를 새로고침해 주세요. 기록은 그대로 남아 있어요.',
         presetHint: '프롬프트는 편집 창에서만 바뀌어요. 프롬프트 편집 창에서 저장을 눌러야 적용돼요.',
         undonePreset: '편집 창에서 되돌렸어요. 프롬프트 편집 창에서 저장을 눌러 주세요.',
         restored: '항목을 복구했어요.',
@@ -571,6 +573,10 @@ function onFieldBlur(el) {
 const WI_FIELDS = ['content', 'comment', 'key', 'keysecondary'];
 const WI_QUIET_MS = 1400;
 const WI_QUIET_MAX_MS = 8000;
+/** A lorebook write that gets no answer in this time is treated as "result unknown". */
+const WI_WRITE_MAX_MS = 15000;
+/** Time limit for reading the lorebook back after a write whose answer was lost. */
+const WI_CHECK_MAX_MS = 5000;
 /** book name -> { [uid]: entry clone } */
 const wiSnapshots = new Map();
 /** id -> { meta, before, after, timer }  (before/after are raw values: string or array) */
@@ -789,13 +795,24 @@ function bookExists(name) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function fetchBookFromServer(name) {
-    const res = await fetch('/api/worldinfo/get', {
+/** fetch() that gives up after `ms` (a request that never answers would otherwise hold the lock). */
+async function fetchWithin(url, opts, ms) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), Math.max(1, ms));
+    try {
+        return await fetch(url, { ...opts, signal: ac.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function fetchBookFromServer(name, ms = WI_CHECK_MAX_MS) {
+    const res = await fetchWithin('/api/worldinfo/get', {
         method: 'POST',
         headers: ctx().getRequestHeaders(),
         body: JSON.stringify({ name }),
         cache: 'no-cache',
-    });
+    }, ms);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
 }
@@ -816,7 +833,8 @@ async function settledBook(name) {
     const start = Date.now();
     while (Date.now() - start < WI_QUIET_MAX_MS) {
         if (Date.now() - wiLastActivity >= WI_QUIET_MS) {
-            const [cache, server] = await Promise.all([ctx()?.loadWorldInfo?.(name), fetchBookFromServer(name)]);
+            const left = Math.max(1000, WI_QUIET_MAX_MS - (Date.now() - start));
+            const [cache, server] = await Promise.all([ctx()?.loadWorldInfo?.(name), fetchBookFromServer(name, left)]);
             if (cache?.entries && server?.entries && canon(cache.entries) === canon(server.entries)) return server;
         }
         await sleep(250);
@@ -948,17 +966,20 @@ async function saveBook(name, data) {
     if (!cache?.set) return { ok: false, msg: 'lorebook cache not available' };
     lockWiEditor(true);
     try {
-        let res;
+        let res = null;
         try {
-            res = await fetch('/api/worldinfo/edit', {
+            res = await fetchWithin('/api/worldinfo/edit', {
                 method: 'POST',
                 headers: c.getRequestHeaders(),
                 body: JSON.stringify({ name, data }),
-            });
+            }, WI_WRITE_MAX_MS);
         } catch (err) {
-            return { ok: false, msg: t('notReached') };
+            // No answer does not mean nothing was written: the server writes the file before it answers.
+            const check = await checkWritten(name, data);
+            if (check === 'no') return { ok: false, msg: t('notReached') };
+            if (check === 'unknown') return { ok: false, msg: t('unknownSave') };
         }
-        if (!res.ok) return { ok: false, msg: t('notSaved') };
+        if (res && !res.ok) return { ok: false, msg: t('notSaved') };
         cache.set(name, data);
         snapshotBook(name, data);
         wiOwnSaves.set(name, (wiOwnSaves.get(name) || 0) + 1);
@@ -975,6 +996,16 @@ async function saveBook(name, data) {
         return { ok: true };
     } finally {
         lockWiEditor(false);
+    }
+}
+
+/** After a lost answer: 'yes' if the server file is exactly what was sent, 'no' if not, 'unknown' if it cannot be read. */
+async function checkWritten(name, data) {
+    try {
+        const server = await fetchBookFromServer(name);
+        return canon(server?.entries) === canon(data?.entries) ? 'yes' : 'no';
+    } catch {
+        return 'unknown';
     }
 }
 
@@ -1339,8 +1370,9 @@ async function onPanelClick(e) {
     const btn = e.target.closest('[data-act]');
     if (!btn || !ui.panel.contains(btn)) return;
     const act = btn.dataset.act;
-    if (ui.busy) return; // an undo is running; it cannot be cancelled half-way
+    // An undo cannot be cancelled half-way, but the panel can still be closed (it finishes in the background).
     if (act === 'close') return closePanel();
+    if (ui.busy) return;
     if (act === 'settings') { ui.prevView = ui.view; ui.view = 'settings'; return renderPanel(); }
     if (act === 'back') {
         ui.view = ui.view === 'settings' ? (ui.prevView === 'settings' ? 'list' : ui.prevView) : 'list';

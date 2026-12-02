@@ -64,6 +64,9 @@ The ⚙ button inside the Takeback window has quick settings. Everything is also
 - When an entry is deleted, its earlier edit history is cleared (the entry number can be reused by a new entry). The deleted entry itself can still be restored.
 - Prompt history is kept per preset; switch back to the same preset to undo it.
 - If another extension saves the same lorebook at the exact moment Takeback writes it, one of the two saves can win. SillyTavern itself has the same limit.
+- A lorebook undo waits until SillyTavern's copy matches the file on the server, but it cannot see a save request that is still travelling over the network. If an older save from SillyTavern arrives after the undo, it can overwrite it. SillyTavern's own saves have the same limit.
+- While an undo is saving, the lorebook editor is locked, but the enlarged text editor (opened with the expand button) is a separate window and is not locked. Avoid typing in it until the undo finishes.
+- If the connection drops while saving, Takeback checks the server again. If it still cannot tell whether the save went through, it asks you to reload the page before editing that lorebook.
 
 Tested with SillyTavern 1.19.1.
 
@@ -124,5 +127,8 @@ https://github.com/Near7707/Takeback
 - 로어북 항목을 지우면 그 항목의 이전 수정 기록은 지워져요(새 항목이 같은 번호를 다시 쓸 수 있어서). 지운 항목 자체는 복구할 수 있어요.
 - 프롬프트 기록은 프리셋마다 따로예요. 되돌리려면 같은 프리셋으로 돌아가야 해요.
 - 다른 확장이 Takeback과 정확히 같은 순간에 같은 로어북을 저장하면 둘 중 하나만 남을 수 있어요. 실리태번 자체도 같은 한계가 있어요.
+- 로어북을 되돌릴 때 실리태번이 들고 있는 내용과 서버 파일이 같아질 때까지 기다리지만, 아직 네트워크를 지나가는 중인 저장 요청은 알 수 없어요. 실리태번의 예전 저장 요청이 되돌린 뒤에 늦게 도착하면 되돌린 내용을 덮을 수 있어요. 실리태번 자체 저장도 같은 한계가 있어요.
+- 되돌리기를 저장하는 동안 로어북 편집 화면은 잠기지만, 확대 버튼으로 연 큰 편집 창은 따로 떠 있는 창이라 잠기지 않아요. 저장이 끝날 때까지 그 창에는 입력하지 마세요.
+- 저장 중에 연결이 끊기면 서버를 한 번 더 확인해요. 그래도 저장됐는지 알 수 없으면, 그 로어북을 고치기 전에 페이지를 새로고침하라고 안내해요.
 
 실리태번 1.19.1에서 시험했어요.
