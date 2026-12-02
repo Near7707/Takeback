@@ -1,0 +1,120 @@
+# Takeback
+
+Undo for character cards, lorebooks and other editor fields in SillyTavern.
+
+SillyTavern saves character cards and lorebooks as you type, so a mistaken edit is permanent the moment you make it. Takeback quietly remembers what each field looked like before you changed it, shows the old and new text side by side, and puts the old version back when you ask.
+
+[한국어 설명은 아래에 있어요](#한국어)
+
+## Features
+
+- **Recent changes list** — open it from the floating ↶ button or the wand menu. Filter by cards, lorebooks, or persona & more.
+- **Compare before undoing** — "Now" and "Undo to" are shown together (stacked on phones, side by side on PC). Removed text is red with a strike-through, returning text is green. Only the changed part and a couple of lines around it are shown; tap **Show all** for the whole text.
+- **Several steps per field** — pick "1 back", "2 back", and so on (5–30 steps, default 10).
+- **Undo is reversible** — the text you are replacing is added to the list, so you can go back to it.
+- **Deleted lorebook entries** can be restored.
+- **Safety check** — right before undoing, Takeback checks that the same character / lorebook entry is still open and that the text has not changed since the preview. If anything differs it stops and tells you.
+
+### What is tracked
+
+| Where | Fields |
+| --- | --- |
+| Character card | Description, Personality, Scenario, First message, Examples of dialogue, Creator's notes, Main prompt, Post-history instructions, Character's note, Tags, Creator, Version |
+| Lorebook | Entry content, Title/Memo, Keywords, Secondary keywords, deleted entries |
+| Persona | Description |
+| Author's Note | Character Author's Note, Default Author's Note |
+| Preset | Prompts in the prompt manager edit form (press **Save** in the prompt editor afterwards) |
+
+### Not tracked
+
+- Chat messages and the per-chat Author's Note (Takeback never writes to chats).
+- Regex scripts and Quick Replies (their editors are modal popups).
+- Alternate greetings.
+
+## How it saves
+
+- History is kept **in memory only**. Reloading the page clears it. On iPhone, Safari may reload a tab in the background, which also clears it.
+- Undoing a character card, persona or Author's Note field puts the old text back into the field and lets SillyTavern save it the same way it does when you type.
+- Undoing a lorebook change writes the entry back to the lorebook and refreshes the lorebook editor.
+- Takeback stores only its own settings (language, steps, button position, what to track).
+
+## Install
+
+In SillyTavern open **Extensions → Install extension** and paste:
+
+```
+https://github.com/Near7707/Takeback
+```
+
+## Settings
+
+The ⚙ button inside the Takeback window has quick settings. Everything is also in the Extensions panel under **Takeback**.
+
+- Language: Auto (follows SillyTavern) / English / 한국어
+- Steps to keep per field
+- Floating button on/off, reset position (phone and PC remember positions separately)
+- What to track
+
+## Known limits
+
+- Lorebook entries restored after deletion keep their content and settings, but extra card-format data kept for lorebooks embedded in a character card is not restored.
+- After a lorebook undo the editor is refreshed, so open entries collapse.
+- If keywords are edited in the tag-style key box, the change is recorded once the lorebook has been saved (about a second later).
+
+Tested with SillyTavern 1.19.1.
+
+---
+
+## 한국어
+
+실리태번에서 캐릭터 카드·로어북 등을 고친 것을 되돌리는 확장이에요.
+
+실리태번은 카드와 로어북을 입력하는 즉시 저장해서, 잘못 고치면 바로 그대로 남아요. Takeback은 고치기 전 내용을 조용히 기억해 두었다가, 옛 글과 지금 글을 나란히 보여 주고 원하면 되돌려 줘요.
+
+### 기능
+
+- **최근 바뀐 것 목록** — 떠 있는 ↶ 버튼이나 마법봉 메뉴에서 열어요. 카드 / 로어북 / 페르소나·기타로 나눠 볼 수 있어요.
+- **되돌리기 전 비교** — "지금"과 "되돌릴 내용"을 함께 보여 줘요(폰은 위아래, PC는 좌우). 사라질 글은 빨간 취소선, 돌아올 글은 초록이에요. 바뀐 곳과 앞뒤 몇 줄만 보여 주고, **전체 보기**로 다 펼칠 수 있어요.
+- **칸마다 여러 단계** — "1번 전", "2번 전"… 중에 골라요(5~30단계, 기본 10).
+- **되돌린 것도 다시 되돌리기** — 되돌리기 전 내용도 목록에 남아요.
+- **지운 로어북 항목 복구**
+- **안전 확인** — 되돌리기 직전에 같은 캐릭터·같은 로어북 항목인지, 미리보기 뒤에 내용이 또 바뀌지 않았는지 확인하고, 다르면 멈추고 알려 줘요.
+
+### 기록하는 곳
+
+| 어디 | 칸 |
+| --- | --- |
+| 캐릭터 카드 | 설명, 성격, 시나리오, 첫 인사, 대화 예시, 제작자 노트, 메인 프롬프트, 기록 후 지시, 캐릭터 노트, 태그, 제작자, 버전 |
+| 로어북 | 항목 내용, 제목/메모, 키워드, 보조 키워드, 삭제된 항목 |
+| 페르소나 | 설명 |
+| 작가 노트 | 캐릭터 작가 노트, 기본 작가 노트 |
+| 프리셋 | 프롬프트 관리자 편집 창의 프롬프트 (되돌린 뒤 편집 창에서 **저장**을 눌러야 적용돼요) |
+
+### 기록하지 않는 것
+
+- 채팅 메시지, 채팅방별 작가 노트 (Takeback은 채팅에 저장하지 않아요)
+- 정규식, 퀵 리플라이 (편집 창이 다른 화면을 막는 팝업이라서)
+- 추가 첫 인사(Alternate greetings)
+
+### 저장 방식
+
+- 기록은 **메모리에만** 있어요. 새로고침하면 사라져요. 아이폰은 사파리가 탭을 저절로 새로고침할 때도 있어요.
+- 카드·페르소나·작가 노트는 옛 글을 칸에 다시 넣고, 저장은 실리태번이 입력할 때와 똑같이 해요.
+- 로어북은 항목을 로어북에 다시 쓰고 로어북 편집 화면을 새로 그려요.
+- Takeback이 따로 저장하는 건 자기 설정(언어, 단계 수, 버튼 위치, 기록할 곳)뿐이에요.
+
+### 설치
+
+실리태번 **확장 → 확장 설치**에 아래 주소를 넣어요.
+
+```
+https://github.com/Near7707/Takeback
+```
+
+### 알려진 한계
+
+- 삭제 뒤 복구한 로어북 항목은 내용과 설정은 돌아오지만, 캐릭터 카드에 들어 있는 로어북의 카드 형식 추가 정보는 돌아오지 않아요.
+- 로어북을 되돌리면 편집 화면을 새로 그려서 펼쳐 둔 항목이 접혀요.
+- 태그 모양 키워드 칸에서 고친 키워드는 로어북이 저장된 뒤(약 1초 뒤)에 기록돼요.
+
+실리태번 1.19.1에서 시험했어요.
