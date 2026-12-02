@@ -5,7 +5,7 @@
  */
 
 const MODULE = 'takeback';
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const BASE_URL = new URL('.', import.meta.url).href;
 
 const IDLE_COMMIT_MS = 2000;
@@ -38,7 +38,7 @@ const TEXT = {
         src_ext: 'Extension',
         steps: 'History: {n}',
         deletedEntry: '🗑 Entry deleted',
-        footer: '💡 Tap an item to compare before undoing. History is cleared when the page reloads. 🔒 API key and password fields are not recorded.',
+        footer: '💡 Tap an item to compare before undoing. History is cleared when the page reloads. 🔒 Fields that look like API keys or passwords are skipped.',
         empty: 'Nothing yet. Edits to cards, lorebooks and other fields will show up here.',
         emptyFilter: 'Nothing in this group yet.',
         justNow: 'just now',
@@ -79,7 +79,7 @@ const TEXT = {
         extHint: 'Each extension saves in its own way. After undoing, check that the setting took effect.',
         extSecret: '🔒 This field looks like it holds an API key or password, so Takeback does not keep or show it. Keys cannot be undone here; keep your own copy.',
         extMoved: 'This field now shows different text (the extension may have switched chat, character or set). Takeback will not undo it here to avoid writing into the wrong place.',
-        extKeyNote: '🔒 Fields that look like API keys or passwords are never recorded, so they cannot be undone. Keep your own copy of keys.',
+        extKeyNote: '🔒 Fields that look like API keys or passwords are skipped, so they cannot be undone. Keep your own copy of keys. Detection is not perfect: if you type sensitive text in extension settings, turn off "Extension" here.',
         undonePreset: 'Undone in the edit form. Press Save in the prompt editor to keep it.',
         undoneExt: 'Undone. Each extension saves in its own way, so check that the setting took effect.',
         restored: 'Entry restored.',
@@ -199,7 +199,7 @@ const TEXT = {
         src_ext: '확장',
         steps: '기록 {n}단계',
         deletedEntry: '🗑 항목 삭제됨',
-        footer: '💡 항목을 누르면 비교 화면이 떠요. 새로고침하면 기록이 사라져요. 🔒 API 키·비밀번호 칸은 기록하지 않아요.',
+        footer: '💡 항목을 누르면 비교 화면이 떠요. 새로고침하면 기록이 사라져요. 🔒 API 키·비밀번호로 보이는 칸은 건너뛰어요.',
         empty: '아직 기록이 없어요. 캐릭터 카드나 로어북 등을 고치면 여기에 모여요.',
         emptyFilter: '이 묶음에는 아직 기록이 없어요.',
         justNow: '방금',
@@ -240,7 +240,7 @@ const TEXT = {
         extHint: '확장마다 저장 방식이 달라요. 되돌린 뒤 설정에 잘 들어갔는지 한번 확인해 주세요.',
         extSecret: '🔒 API 키나 비밀번호가 들어 있는 칸 같아서 기록하지도, 보여 주지도 않아요. 키는 여기서 되돌릴 수 없으니 따로 보관해 주세요.',
         extMoved: '이 칸 내용이 다른 곳에서 바뀌었어요(확장이 채팅방·캐릭터·세트를 바꿨을 수 있어요). 엉뚱한 곳에 쓰지 않도록 여기서는 되돌리지 않아요.',
-        extKeyNote: '🔒 API 키·비밀번호처럼 보이는 칸은 기록하지 않아서 되돌릴 수 없어요. 키는 따로 보관해 주세요.',
+        extKeyNote: '🔒 API 키·비밀번호처럼 보이는 칸은 건너뛰어서 되돌릴 수 없어요. 키는 따로 보관해 주세요. 완벽하게 가려내지는 못해요. 확장 설정에 민감한 글을 넣는다면 여기서 "확장"을 꺼 주세요.',
         undonePreset: '편집 창에서 되돌렸어요. 프롬프트 편집 창에서 저장을 눌러 주세요.',
         undoneExt: '되돌렸어요. 확장마다 저장 방식이 달라서, 설정에 잘 들어갔는지 확인해 주세요.',
         restored: '항목을 복구했어요.',
@@ -538,7 +538,9 @@ const SECRET_IN_TEXT_RE = new RegExp([
     '(^|[^A-Za-z0-9])(sk-|sk_|pk-|rk-|nai-|pst-|AIza|ghp_|gho_|ghu_|ghs_|github_pat_|xox[abpr]-|hf_|gsk_|r8_)[A-Za-z0-9_\\-]{8,}',
     'eyJ[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}',
     '[a-z][a-z0-9+.\\-]*://[^\\s/@:]+:[^\\s/@]+@',
-    '(api[_\\- ]?key|secret|token|passw(or)?d|bearer|authorization)["\'\\s]*[:=]\\s*["\']?[^\\s"\']{6,}',
+    '(api[_\\- ]?key|secret|token|bearer|authorization)["\'\\s]*[:=]\\s*["\']?[^\\s"\']{6,}',
+    '(^|[^A-Za-z])bearer\\s+[A-Za-z0-9._~+/\\-]{8,}',
+    '(passw(or)?d|passwd|pwd|passphrase|비밀번호)["\'\\s]*[:=]\\s*["\']?[^\\s"\',}]+',
 ].join('|'), 'i');
 // A whole value that is one long random-looking string.
 const SECRET_WHOLE_RE = /^\s*[A-Za-z0-9_\-.=+/]{32,}\s*$/;
@@ -644,6 +646,10 @@ const secretFields = new WeakSet();
 
 /** True when the field is in an extension block but must never be recorded or shown. */
 function extFieldSecret(el, root) {
+    if (el instanceof HTMLInputElement && el.type === 'password') {
+        everPassword.add(el);
+        return true;
+    }
     if (secretFields.has(el) || everPassword.has(el)) return true;
     const label = extFieldLabelFull(el, root);
     const hints = [el.id, el.name, el.className, el.getAttribute('placeholder'), el.getAttribute('title'),
@@ -667,8 +673,33 @@ function extIdentity(el) {
     const root = extRoot(el);
     if (!root) return null;
     const ownerKey = extRootKey(root);
-    const fieldKey = el.id ? `#${el.id}` : fieldToken(el);
-    return { id: `ext|${ownerKey}|${fieldKey}`, ownerKey, fieldKey, root };
+    let fieldIdx = -1;
+    let fieldKey;
+    if (el.id) {
+        fieldKey = `#${el.id}`;
+    } else {
+        fieldIdx = extFields(root).indexOf(el);
+        if (!fieldTokens.has(el)) adoptRedrawnField(el, root, ownerKey, fieldIdx);
+        fieldKey = fieldToken(el);
+    }
+    return { id: `ext|${ownerKey}|${fieldKey}`, ownerKey, fieldKey, fieldIdx, root };
+}
+
+/**
+ * Some extensions redraw their settings, replacing id-less fields. A new node at the same place with the
+ * same label takes over the old record. The lastValue check still refuses unless its text is the same.
+ */
+function adoptRedrawnField(el, root, ownerKey, idx) {
+    const label = extFieldLabelFull(el, root);
+    for (const rec of records.values()) {
+        if (rec.source !== 'ext' || rec.ownerKey !== ownerKey || rec.fieldIdx !== idx || rec.fieldLabelFull !== label) continue;
+        if (rec.fieldKey.startsWith('#')) continue;
+        const old = fieldNodes.get(rec.fieldKey)?.deref();
+        if (old && old.isConnected) continue;
+        fieldTokens.set(el, rec.fieldKey);
+        fieldNodes.set(rec.fieldKey, new WeakRef(el));
+        return;
+    }
 }
 
 /** Drops everything Takeback holds for a field once it looks secret. */
@@ -686,7 +717,19 @@ function forgetExtField(id) {
     if (p) clearTimeout(p.timer);
     pendings.delete(id);
     baselines.delete(id);
-    if (records.delete(id)) onHistoryChanged();
+    const had = records.delete(id);
+    if (ui.preview?.recId === id || (ui.view === 'preview' && ui.recId === id)) {
+        // Never leave an older version of a secret field on screen.
+        ui.preview = null;
+        ui.renderToken++;
+        if (isPanelOpen() && ui.view === 'preview' && ui.body) {
+            ui.body.innerHTML = `<div class="tb-warn">${ICON_WARN}<div><div class="tb-warn-body">${esc(t('extSecret'))}</div></div></div>`;
+            const foot = ui.panel?.querySelector('.tb-foot');
+            if (foot) foot.innerHTML = `<div class="tb-actions"><span class="tb-grow"></span><button type="button" class="tb-btn" data-act="back">${esc(t('back'))}</button></div>`;
+        }
+        return;
+    }
+    if (had) onHistoryChanged();
 }
 
 function markSecretField(el) {
@@ -704,7 +747,8 @@ function watchPasswordFields() {
     markAll();
     const mo = new MutationObserver(list => {
         for (const m of list) {
-            if (m.type === 'attributes' && m.target instanceof HTMLInputElement && (m.oldValue || '').toLowerCase() === 'password') {
+            if (m.type === 'attributes' && m.target instanceof HTMLInputElement
+                && ((m.oldValue || '').toLowerCase() === 'password' || m.target.type === 'password')) {
                 markSecretField(everPasswordAdd(m.target));
             }
             if (m.type === 'childList' && m.addedNodes.length) {
@@ -829,7 +873,8 @@ const ADAPTERS = [
                 if (!el.matches(EXT_SKIP_SELECTOR)) markSecretFieldIfSecret(el, ident);
                 return null;
             }
-            return { id: ident.id, ownerKey: ident.ownerKey, ownerName: extName(ident.root), fieldKey: ident.fieldKey, fieldText: extFieldLabel(el, ident.root) };
+            return { id: ident.id, ownerKey: ident.ownerKey, ownerName: extName(ident.root), fieldKey: ident.fieldKey,
+                fieldIdx: ident.fieldIdx, fieldLabelFull: extFieldLabelFull(el, ident.root), fieldText: extFieldLabel(el, ident.root) };
         },
         find(rec) {
             const el = extLocate(rec);
@@ -849,6 +894,15 @@ function extLocate(rec) {
                 el = fieldNodes.get(rec.fieldKey)?.deref() || null;
                 const root = el?.isConnected ? extRoot(el) : null;
                 if (!root || extRootKey(root) !== rec.ownerKey) el = null;
+                if (!el && rec.ownerKey.startsWith('#') && rec.fieldIdx >= 0) {
+                    const r = extRoots().find(x => extRootKey(x) === rec.ownerKey);
+                    const cand = r ? extFields(r)[rec.fieldIdx] : null;
+                    if (cand && !cand.id && !fieldTokens.has(cand) && extFieldLabelFull(cand, r) === rec.fieldLabelFull) {
+                        fieldTokens.set(cand, rec.fieldKey);
+                        fieldNodes.set(rec.fieldKey, new WeakRef(cand));
+                        el = cand;
+                    }
+                }
             }
             return el;
 }
@@ -883,9 +937,21 @@ function identifyField(el) {
     return { adapter, meta: { ...ident, kind: 'field', adapterKey: adapter.key, source: adapter.source } };
 }
 
+/** The field holds text Takeback never saw (other chat/character/set): its old history must not apply here. */
+function dropIfDrifted(id, seen) {
+    const rec = records.get(id);
+    if (!rec || rec.source !== 'ext' || pendings.has(id)) return;
+    if (typeof rec.lastValue === 'string' && rec.lastValue !== seen) {
+        records.delete(id);
+        if (ui.preview?.recId === id) { ui.preview = null; ui.renderToken++; }
+        onHistoryChanged();
+    }
+}
+
 function onFieldFocus(el) {
     const found = identifyField(el);
     if (!found) return;
+    if (found.meta.source === 'ext') dropIfDrifted(found.meta.id, el.value);
     if (!pendings.has(found.meta.id)) baselines.set(found.meta.id, el.value);
 }
 
@@ -900,6 +966,7 @@ function onFieldInput(el, extra) {
         return;
     }
     let p = pendings.get(id);
+    if (!p && found.meta.source === 'ext' && baselines.has(id)) dropIfDrifted(id, baselines.get(id));
     if (!p) {
         if (!baselines.has(id)) {
             // We never saw the value before this change; start from here.
@@ -1307,7 +1374,16 @@ async function restore(rec, step, expectedKey) {
             restoring = false;
         }
         baselines.set(rec.id, target);
-        if (rec.source === 'ext') rec.lastValue = target;
+        if (rec.source === 'ext') {
+            // The extension may tidy the text on input (trim etc.); remember what is really there.
+            const real = now.el.value;
+            if (looksSecret(real)) {
+                markSecretField(now.el);
+                return { ok: true };
+            }
+            baselines.set(rec.id, real);
+            rec.lastValue = real;
+        }
         return { ok: true };
     }
 
